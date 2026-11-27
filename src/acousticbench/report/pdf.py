@@ -508,31 +508,36 @@ def _limitations_section(
 
 
 def _matlab_status_section(
-    story: list[Any], *, styles: dict[str, ParagraphStyle], result_codes: set[str]
+    story: list[Any], *, styles: dict[str, ParagraphStyle], e15_result: Any | None
 ) -> None:
     story.append(Paragraph("MATLAB verification status", styles["h1"]))
-    story.append(
-        Paragraph(
-            "<b>MATLAB is not available in this environment.</b> The cross-language consistency "
-            "check (experiment E15) could not be executed, so numerical agreement between the "
-            "original MATLAB reference implementation and this Python implementation is "
-            "<b>not verified</b> by this report.",
-            styles["body"],
-        )
-    )
-    story.append(
-        Paragraph(
-            "All Python results shown here were produced and validated against the dataset's "
-            "documented structural properties and the persisted data audit; they are not a "
-            "MATLAB-verified reproduction claim.",
-            styles["body"],
-        )
-    )
-    if "E15" in result_codes:
+    metrics = {} if e15_result is None else dict(e15_result.metrics)
+    matlab_status = str(metrics.get("matlab_status", "not_run"))
+    agreement = metrics.get("matlab_agreement_passed") is True
+    if matlab_status == "executed" and agreement:
         story.append(
             Paragraph(
-                "An E15 result is present in the results directory; check its status carefully: a "
-                "skipped status indicates that MATLAB was unavailable when it ran.",
+                "<b>Real MATLAB execution completed.</b> Experiment E15 compared "
+                f"{int(metrics.get('matlab_matched_test_ids', 0) or 0)} MATLAB-generated values "
+                "with Python and all configured numerical tolerances passed. The executable was "
+                f"<i>{_safe_markup(str(metrics.get('matlab_executable') or 'not recorded'))}</i>.",
+                styles["body"],
+            )
+        )
+    elif matlab_status == "executed":
+        story.append(
+            Paragraph(
+                "<b>MATLAB executed, but numerical agreement did not pass.</b> Consult the E15 "
+                "metrics and warnings before interpreting cross-language results.",
+                styles["body"],
+            )
+        )
+    else:
+        story.append(
+            Paragraph(
+                "<b>MATLAB was not executed by E15.</b> Numerical agreement between the MATLAB "
+                "implementation and Python is not verified by this report. Consult the E15 "
+                "warning for the recorded reason.",
                 styles["body"],
             )
         )
@@ -662,7 +667,9 @@ def build_pdf_report(
 
         _limitations_section(story, config=cfg, styles=styles)
         _matlab_status_section(
-            story, styles=styles, result_codes={item.code for item in sequence}
+            story,
+            styles=styles,
+            e15_result=next((item for item in sequence if item.code == "E15"), None),
         )
         doc.build(story)
     except ReportError:

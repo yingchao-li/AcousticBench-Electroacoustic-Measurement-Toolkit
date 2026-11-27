@@ -20,7 +20,7 @@ function [adjustedP, rejected] = holmBonferroni(pValues, alpha)
 %   Example
 %       p = [0.01 0.04 0.03 0.005];
 %       [adj, rej] = acousticbench.stats.holmBonferroni(p);
-%       % adj = [0.03 0.06 0.06 0.02], all rejected at alpha = 0.05
+%       % adj = [0.03 0.06 0.06 0.02], rej = [true false false true]
 %
 %   Error identifiers: acousticbench:stats:badPValues,
 %   acousticbench:stats:badAlpha.
@@ -38,6 +38,7 @@ end
 if ~isvector(pValues)
     error('acousticbench:stats:badPValues', 'PVALUES must be a vector.');
 end
+originalSize = size(pValues);
 pValues = pValues(:);
 finiteMask = isfinite(pValues);
 if any(pValues(finiteMask) < 0 | pValues(finiteMask) > 1)
@@ -48,6 +49,8 @@ adjustedP = NaN(size(pValues));
 rejected = false(size(pValues));
 m = nnz(finiteMask);
 if m == 0
+    adjustedP = reshape(adjustedP, originalSize);
+    rejected = reshape(rejected, originalSize);
     return;
 end
 
@@ -65,4 +68,6 @@ end
 
 adjustedP(sortedIndices) = adjustedSorted;
 rejected(sortedIndices) = adjustedSorted <= alpha;
+adjustedP = reshape(adjustedP, originalSize);
+rejected = reshape(rejected, originalSize);
 end

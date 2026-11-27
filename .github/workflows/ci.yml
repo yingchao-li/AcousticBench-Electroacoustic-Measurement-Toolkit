@@ -56,6 +56,12 @@ jobs:
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml
 
+      - name: Check dashboard translation coverage
+        run: python scripts/check_i18n.py --strict
+
+      - name: Smoke-test every dashboard page (zh + en, headless)
+        run: python scripts/smoke_dashboard.py --language both
+
       - name: Upload coverage XML
         if: always()
         uses: actions/upload-artifact@v4

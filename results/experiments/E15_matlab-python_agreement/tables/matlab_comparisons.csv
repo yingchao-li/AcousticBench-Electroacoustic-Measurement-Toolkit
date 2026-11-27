@@ -1,1 +1,8 @@
-
+name,unit,n,max_abs_diff,median_abs_diff,tolerance,passed,max_rel_diff,median_rel_diff
+delta_t_db (MATLAB vs Python),dB,7,0,0,0.01,True,0,0
+gain_db (MATLAB vs Python),dB,7,2.6645352591e-15,1.33226762955e-15,0.01,True,6.43716679999e-16,3.03550832906e-16
+hha_band_db (MATLAB vs Python),dB,36,1.42108547152e-14,0,0.01,True,1.90786990831e-16,0
+ptpe_hha_db (MATLAB vs Python),dB,36,2.13162820728e-14,0,0.01,True,2.15568741742e-12,0
+reoig_db (MATLAB vs Python),dB,63,1.7763568394e-14,0,0.01,True,2.2296275337e-13,0
+snr_db (MATLAB vs Python),dB,7,0.00846628021684,0.00231408722908,0.05,True,0.00172867734192,0.00013550151542
+thd_percent (MATLAB vs Python),%,7,1.45217171621e-12,8.97060203897e-14,0.01,True,1.85978021595e-13,2.20649483822e-14

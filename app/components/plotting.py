@@ -14,6 +14,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from acousticbench.report.figures import FAMILY_COLORS, FAMILY_LABELS
+from app.i18n import t
 
 __all__ = [
     "COLORWAY",
@@ -86,7 +87,7 @@ def family_label(key: str) -> str:
 
 
 def _family_label(key: str) -> str:
-    return FAMILY_LABELS.get(str(key), str(key))
+    return t(FAMILY_LABELS.get(str(key), str(key)))
 
 
 def style_figure(
@@ -98,12 +99,17 @@ def style_figure(
     height: int = 430,
     legend: bool = True,
 ) -> go.Figure:
-    """Apply the shared template and axis labels to a figure."""
-    figure.update_layout(template=PLOTLY_TEMPLATE, height=height, title=title)
+    """Apply the shared template and axis labels to a figure.
+
+    Titles are passed through the runtime translator, so the default English
+    axis labels and any page-supplied label become localised when a catalogue
+    entry exists.
+    """
+    figure.update_layout(template=PLOTLY_TEMPLATE, height=height, title=t(title))
     if x_title:
-        figure.update_xaxes(title_text=x_title)
+        figure.update_xaxes(title_text=t(x_title))
     if y_title:
-        figure.update_yaxes(title_text=y_title)
+        figure.update_yaxes(title_text=t(y_title))
     figure.update_layout(showlegend=legend)
     return figure
 
@@ -121,7 +127,7 @@ def empty_state_figure(message: str, *, height: int = 260) -> go.Figure:
     """Figure used to display an empty/missing-data state instead of a crash."""
     figure = go.Figure()
     figure.add_annotation(
-        text=message,
+        text=t(message),
         x=0.5,
         y=0.5,
         xref="paper",

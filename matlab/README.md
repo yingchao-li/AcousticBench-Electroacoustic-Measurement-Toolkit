@@ -4,12 +4,11 @@ Independent MATLAB reference implementation of the AcousticBench dataset
 semantics, measurement metrics, DSP algorithms, statistics, synthetic cases,
 cross-language export (experiment E15) and a programmatic GUI.
 
-Status: **authored but NOT EXECUTED / NOT VERIFIED**. MATLAB is not installed
-in the authoring environment and the GNU Octave installation attempt failed
-(Homebrew `/opt/homebrew` not writable), so no MATLAB/Octave run, no test
-result, no GUI screenshot and no numerical MATLAB output exist. See the
-verification-status section below and `docs/matlab_status.md`. Nothing in
-this directory may be cited as a passing test run.
+Status: **executed and numerically verified on MATLAB R2026b Update 1**.
+The full Desktop suite passed 71/71 tests, the GUI constructed with the real
+dataset, and the real MATLAB E15 export agreed with Python on all 163 emitted
+rows. See the verification-status section below and
+`docs/matlab_status.md` for commands, logs, error maxima and limitations.
 
 The Python package under `src/acousticbench/` is the primary implementation.
 This MATLAB tree is the *independent cross-language reference*: E15 compares
@@ -101,10 +100,10 @@ All commands assume the repository root as the working directory.
 addpath(genpath('matlab'));
 
 # Run the full unittest suite (headless; non-zero exit on failure)
-matlab -batch "addpath('matlab'); run_all_tests"
+matlab -batch "addpath(genpath('matlab')); run_all_tests"
 
 # Write the E15 cross-language reference CSV
-matlab -batch "addpath('matlab'); run_cross_language_export"
+matlab -batch "run('matlab/run_cross_language_export.m')"
 
 # Open the GUI (desktop session)
 matlab -r "addpath(genpath('matlab')); app = AcousticBenchGUI;"
@@ -287,34 +286,19 @@ the contract ("else omit") and keeps the agreement sample meaningful.
 
 ## Verification status (explicit)
 
-| Item | Status in the authoring environment |
+| Item | Verified status |
 | --- | --- |
-| MATLAB installed / licence | **NO** (MATLAB is absent; no licence available) |
-| GNU Octave syntax/smoke check | **NOT POSSIBLE** (the background `brew install octave` failed because `/opt/homebrew` is not writable; `which octave` is empty) |
-| MATLAB unittest suite (`tests/`) | **AUTHORED, NOT RUN** |
-| GUI construction (`gui/`) | **AUTHORED, NOT RUN** |
-| `run_cross_language_export.m` in MATLAB | **AUTHORED, NOT RUN**; no `matlab_reference.csv` has been produced by MATLAB |
-| Static self-review | **PERFORMED**: 46 `.m` files (6571 lines) checked for ASCII safety, file-name/function-name consistency (the E15 file is a reviewed script, everything else a function/classdef), no Python-isms, no banned toolbox calls, block-keyword balance (`function/if/for/while/switch/try/arguments/classdef/methods`) and delimiter balance: 0 problems |
-| Formula-level cross-check | **PERFORMED in Python, not MATLAB**: the `referenceMetrics` formulas were re-implemented independently in Python and compared with the Python production expected values (`_expected_dataset_values`, E15): all 142/142 dataset rows match to <= 1.4e-14 dB. The MATLAB synthetic estimator definitions (`estimateGain` LS, `estimateSnr` tone projection, `estimateThd` rectangular coherent harmonics) were re-implemented in Python and applied to the actual `matlab_inputs.mat` signals: gain <= 3.6e-15 dB (E15 tolerance 0.01), SNR <= 0.0085 dB (tolerance 0.05), THD <= 1.5e-12 percentage points (tolerance 0.01). This validates the *definitions*, not the MATLAB code. |
+| MATLAB executable | `/Applications/MATLAB_R2026b.app/bin/matlab` (`26.2.0.3433840`, R2026b Update 1, `maca64`, trial licence) |
+| Headless unittest suite | **67 passed, 0 failed, 4 incomplete**; only the four GUI tests were assumption-filtered because `usejava('desktop')` is false in `-batch` |
+| Desktop unittest suite | **71 passed, 0 failed, 0 incomplete**; all four GUI tests executed |
+| GUI construction | **VERIFIED**: six tabs visible; real `Data.mat` auto-loaded as 14 devices × 14 subjects × 3 reinsertions |
+| Real MATLAB E15 export | **VERIFIED**: 163 rows written; 163/163 matched rows passed the configured tolerances |
+| E15 maximum differences | SNR 0.008466 dB (0.05 dB tolerance); acoustic/dataset dB metrics ≤ 2.132e-14 dB; THD 1.452e-12 percentage points |
 
-No MATLAB test has been claimed as passing. To verify:
-
-1. Run `matlab -batch "addpath('matlab'); run_all_tests"` on R2021b+ with
-   `Data.mat` present; all tests must report PASS (GUI tests are skipped in
-   headless mode).
-2. Run `matlab -batch "addpath('matlab'); run_cross_language_export"` after
-   the Python side has written `results/validation/matlab_inputs.mat`.
-3. Compare `results/validation/matlab_reference.csv` with the Python
-   reference for the matched `test_id` values (E15 tolerances in
-   `config/default.yaml`: 0.01 dB / 0.01 degrees for levels).
-4. Open the GUI with `matlab -r "addpath(genpath('matlab')); AcousticBenchGUI;"`
-   and exercise each tab and the PNG/CSV export buttons.
-
-Reference values from the Python data audit (Python output, **not** MATLAB
-output) can be used as sanity checks for the dataset rows: deltaHha at
-100 Hz by family {-4.05, -0.22, -9.27, -4.67} dB (closed, vented, nugget,
-silicone), deltaT(125 Hz) median -2.0 dB, REOIG(1 kHz) closed -10.92 dB and
-open dome +0.47 dB, Hha median 82.84 dB SPL over 0.5-4 kHz.
+Logs and row-level comparisons are under `results/validation/`; the complete
+audit trail and reproduction commands are in `docs/matlab_status.md`.
+Interactive PNG/CSV save dialogs and physical laboratory hardware were not
+exercised, so they are not claimed as verified.
 
 ## Compatibility notes / known limitations
 

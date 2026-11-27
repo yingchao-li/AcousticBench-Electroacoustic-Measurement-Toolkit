@@ -22,6 +22,7 @@ from app.components.data import (
     get_results_state,
     run_audit_now,
 )
+from app.i18n import t
 
 TITLE = "Data Explorer"
 SUBTITLE = (
@@ -36,40 +37,50 @@ def _reference_for(container: str) -> float:
     return P_REF_PA if "Pa" in unit else 1.0
 
 
-def _metrics(state, audit, results_count: int) -> None:
+def _metrics(state, audit, results_count: int) -> dict[str, object]:
     dataset = state.dataset
     if dataset is not None:
         info = dataset.info
         dimension_text = (
-            f"{dataset.frequency_hz.size} \u00d7 {len(dataset.devices)} \u00d7 "
-            f"{dataset.subjects.size} \u00d7 {dataset.reinsertions.size}"
+            f"{dataset.frequency_hz.size} × {len(dataset.devices)} × "
+            f"{dataset.subjects.size} × {dataset.reinsertions.size}"
         )
-        sha = (info.sha256 or "\u2014")[:12]
+        sha = (info.sha256 or "—")[:12]
         n_invalid = int(dataset.session_validity_summary()["n_invalid_sessions"].sum())
-        file_label = f"{info.path.name} \u00b7 {state.size_mb:.0f} MB"
+        file_label = f"{info.path.name} · {state.size_mb:.0f} MB"
     else:
-        dimension_text = "\u2014"
-        sha = "\u2014"
+        dimension_text = "—"
+        sha = "—"
         n_invalid = 0
-        file_label = "not loaded"
+        file_label = t("not loaded")
     if audit is not None:
         n_passed = sum(1 for item in audit.findings if item.status == "PASS")
-        audit_label = f"{n_passed} / {len(audit.findings)} passed"
+        audit_label = t(
+            "{passed} / {total} passed", passed=n_passed, total=len(audit.findings)
+        )
     else:
-        audit_label = "not persisted"
+        audit_label = t("not persisted")
     theme.metric_cards(
         [
             ("Dataset file", file_label, "Loaded from the path configured in config/default.yaml."),
-            ("Axes (freq \u00d7 devices \u00d7 subjects \u00d7 reinsertions)", dimension_text, None),
+            ("Axes (freq × devices × subjects × reinsertions)", dimension_text, None),
             ("Invalid (all-NaN) sessions", f"{n_invalid}", "Excluded everywhere; never imputed."),
             ("Data audit checks", audit_label, "Persisted audit at results/audit/data_audit.json."),
             ("Saved experiments", f"{results_count}", "Directories with result.json under results/experiments."),
         ]
     )
-    st.caption(f"Data fingerprint (SHA-256, first 12 characters): `{sha}`")
+    st.caption(t("Data fingerprint (SHA-256, first 12 characters): `{sha}`", sha=sha))
+    return {
+        "file": file_label,
+        "axes": dimension_text,
+        "sha256_prefix": sha,
+        "n_invalid_sessions": n_invalid,
+        "saved_experiments": results_count,
+        "data_audit": audit_label,
+    }
 
 
-def _provenance_tab(dataset, audit) -> None:
+def _provenance_tab(dataset, audit) -> pd.DataFrame:
     theme.section_title(
         "Provenance",
         "Source publication, file fingerprint and the documented interpretation of the study design.",
@@ -79,51 +90,61 @@ def _provenance_tab(dataset, audit) -> None:
     if dataset is not None and not file_info:
         file_info = dataset.info.to_dict()
     rows = [
-        ("Dataset", "Denk, Hackenberg & Husstedt (2026)"),
-        ("Dataset DOI", provenance.get("dataset_doi", "doi:10.5281/zenodo.20023285")),
-        ("Preprint DOI", provenance.get("preprint_doi", "\u2014")),
-        ("Authors", provenance.get("authors", "Denk, Hackenberg & Husstedt")),
-        ("Licence", provenance.get("licence", "CC BY 4.0")),
-        ("Documentation", provenance.get("documentation", "Documentation.pdf")),
-        ("Data file", str(file_info.get("path", get_config().data_path))),
-        ("Size [MB]", f"{float(file_info.get('size_mb', 0.0)):.1f}"),
-        ("MAT format", str(file_info.get("mat_format", "\u2014"))),
-        ("SHA-256", str(file_info.get("sha256", "\u2014"))),
+        (t("Dataset"), "Denk, Hackenberg & Husstedt (2026)"),
+        (t("Dataset DOI"), provenance.get("dataset_doi", "doi:10.5281/zenodo.20023285")),
+        (t("Preprint DOI"), provenance.get("preprint_doi", "—")),
+        (t("Authors"), provenance.get("authors", "Denk, Hackenberg & Husstedt")),
+        (t("Licence"), provenance.get("licence", "CC BY 4.0")),
+        (t("Documentation"), provenance.get("documentation", "Documentation.pdf")),
+        (t("Data file"), str(file_info.get("path", get_config().data_path))),
+        (t("Size [MB]"), f"{float(file_info.get('size_mb', 0.0)):.1f}"),
+        (t("MAT format"), str(file_info.get("mat_format", "—"))),
+        ("SHA-256", str(file_info.get("sha256", "—"))),
     ]
+    frame = pd.DataFrame(rows, columns=[t("Field"), t("Value")])
     st.dataframe(
-        pd.DataFrame(rows, columns=["Field", "Value"]),
+        frame,
         width="stretch",
         hide_index=True,
     )
     if dataset is not None:
-        with st.expander("Dataset description", expanded=False):
+        with st.expander(t("Dataset description"), expanded=False):
             st.code(dataset.describe(), language="text")
     theme.footnote(
-        "Structural validity is a property of the study design, not of the data quality: "
-        "values may exist in the file yet be physically meaningless for the analysed quantity. "
-        "AcousticBench never imputes and never silently drops such values."
+        t(
+            "Structural validity is a property of the study design, not of the data quality: "
+            "values may exist in the file yet be physically meaningless for the analysed quantity. "
+            "AcousticBench never imputes and never silently drops such values."
+        )
     )
+    return frame
 
 
-def _validity_tab(dataset, audit) -> None:
+def _validity_tab(dataset, audit) -> dict[str, object]:
     theme.section_title(
         "Validity masks and NaN sessions",
         "Two independent validity dimensions are combined: measured NaN (data provider) and "
         "structural validity (documented physical meaning).",
     )
+    tables: dict[str, object] = {}
     if audit is not None:
         checks = audit.checks_frame()
         if not checks.empty:
-            st.markdown("**Persisted audit checks**")
+            st.markdown(f"**{t('Persisted audit checks')}**")
             st.dataframe(checks, width="stretch", hide_index=True, height=300)
+            tables["audit_checks"] = checks
         validity = audit.session_validity
         if validity is not None and not validity.empty:
-            st.markdown("**Session validity per container**")
+            st.markdown(f"**{t('Session validity per container')}**")
             st.dataframe(validity, width="stretch", hide_index=True)
+            tables["session_validity"] = validity
             invalid = audit.invalid_sessions
             st.markdown(
-                f"**Invalid (all-NaN) sessions**: {0 if invalid is None else len(invalid)} rows. "
-                "They are excluded from every analysis."
+                t(
+                    "**Invalid (all-NaN) sessions**: {count} rows. "
+                    "They are excluded from every analysis.",
+                    count=0 if invalid is None else len(invalid),
+                )
             )
             if invalid is not None and not invalid.empty:
                 groups = (
@@ -132,9 +153,10 @@ def _validity_tab(dataset, audit) -> None:
                     .rename(columns={"size": "n_invalid_sessions"})
                 )
                 st.dataframe(groups, width="stretch", hide_index=True, height=280)
+                tables["invalid_sessions"] = groups
         structural = audit.structural_validity
         if structural is not None and not structural.empty:
-            st.markdown("**Structural validity rules**")
+            st.markdown(f"**{t('Structural validity rules')}**")
             columns = [
                 column
                 for column in (
@@ -148,18 +170,24 @@ def _validity_tab(dataset, audit) -> None:
                 )
                 if column in structural.columns
             ]
-            st.dataframe(structural[columns], width="stretch", hide_index=True, height=340)
-        return
+            displayed = structural[columns]
+            st.dataframe(displayed, width="stretch", hide_index=True, height=340)
+            tables["structural_rules"] = displayed
+        return tables
 
     if dataset is None:
         theme.warning_panel(
-            "Neither a persisted audit nor the measurement dataset is available, so validity "
-            "information cannot be displayed. Provide <code>Data.mat</code> and run the audit."
+            t(
+                "Neither a persisted audit nor the measurement dataset is available, so validity "
+                "information cannot be displayed. Provide <code>Data.mat</code> and run the audit."
+            )
         )
-        return
-    st.markdown("**Session validity per container (computed from the dataset)**")
-    st.dataframe(dataset.session_validity_summary(), width="stretch", hide_index=True)
-    st.markdown("**Structural validity rules**")
+        return tables
+    st.markdown(f"**{t('Session validity per container (computed from the dataset)')}**")
+    session_validity = dataset.session_validity_summary()
+    st.dataframe(session_validity, width="stretch", hide_index=True)
+    tables["session_validity"] = session_validity
+    st.markdown(f"**{t('Structural validity rules')}**")
     rows = []
     for key in CONTAINER_ORDER:
         spec = CONTAINERS[key]
@@ -167,23 +195,26 @@ def _validity_tab(dataset, audit) -> None:
         rows.append(
             {
                 "container": key,
-                "description": spec.description,
+                "description": t(spec.description),
                 "valid_conditions": (
                     ", ".join(sorted(condition.value for condition in spec.valid_conditions))
                     if spec.valid_conditions
-                    else "all"
+                    else t("all")
                 ),
                 "valid_couplings": (
                     ", ".join(sorted(coupling.value for coupling in spec.valid_couplings))
                     if spec.valid_couplings
-                    else "all"
+                    else t("all")
                 ),
                 "n_structurally_valid_devices": len(valid_codes),
                 "valid_device_codes": ", ".join(str(code) for code in valid_codes),
                 "rationale": spec.rationale,
             }
         )
-    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, height=360)
+    structural_frame = pd.DataFrame(rows)
+    st.dataframe(structural_frame, width="stretch", hide_index=True, height=360)
+    tables["structural_rules"] = structural_frame
+    return tables
 
 
 def _build_cube(dataset, key: str, probe: Probe | None, conditions, families, subjects, devices):
@@ -200,7 +231,7 @@ def _build_cube(dataset, key: str, probe: Probe | None, conditions, families, su
     return ui.safe_call(dataset.get, key, **selection)
 
 
-def _curves_tab(cube, key: str, reference: float) -> None:
+def _curves_tab(cube, key: str, reference: float) -> pd.DataFrame | None:
     theme.section_title(
         "Filtered level curves",
         "Median across the selected subjects and reinsertions; the frequency axis is "
@@ -229,43 +260,44 @@ def _curves_tab(cube, key: str, reference: float) -> None:
         )
     frame = pd.concat(rows, ignore_index=True).dropna(subset=["level_db"])
     if frame.empty:
-        st.info("No finite levels are available for the current selection.")
-        return
+        st.info(t("No finite levels are available for the current selection."))
+        return None
     unit_label = CONTAINERS[key].unit_label
     figure = plotting.curves_figure(
         frame,
         x="frequency_hz",
         y="level_db",
         series="family",
-        title=f"Median level per device \u2014 {key}",
-        y_title=f"Level [{unit_label}]",
+        title=t("Median level per device — {key}", key=key),
+        y_title=t("Level [{unit}]", unit=unit_label),
     )
     st.plotly_chart(figure, width="stretch")
     ui.download_frame(
         frame, f"{key}_filtered_median_curves.csv", "Download filtered median curves (CSV)"
     )
+    return frame
 
 
-def _raw_tab(cube, key: str, reference: float) -> None:
+def _raw_tab(cube, key: str, reference: float) -> pd.DataFrame | None:
     theme.section_title(
         "Raw values",
         "Filtered, validity-masked values in long format. Use the checkbox to load the table; "
         "the full filtered frame is downloadable as CSV.",
     )
     load_raw = st.checkbox(
-        "Load filtered raw value table",
+        t("Load filtered raw value table"),
         value=False,
-        help="May contain several hundred thousand rows for broad selections.",
+        help=t("May contain several hundred thousand rows for broad selections."),
     )
     if not load_raw:
-        st.caption("Enable the checkbox to build the filtered long-format table.")
-        return
+        st.caption(t("Enable the checkbox to build the filtered long-format table."))
+        return None
     levels = cube.level_array(reference=reference)
     n_freq, n_dev, n_subj, n_re = levels.shape
     finite = np.isfinite(levels)
     if not finite.any():
-        st.info("The current selection contains no valid values.")
-        return
+        st.info(t("The current selection contains no valid values."))
+        return None
     freq_index, device_index, subject_index, reinsertion_index = np.nonzero(finite)
     axis_name = cube.axis_name
     device_codes = np.asarray([device.code for device in cube.devices])
@@ -284,12 +316,13 @@ def _raw_tab(cube, key: str, reference: float) -> None:
             "level_db": levels[finite],
         }
     )
-    st.caption(f"{len(frame)} valid rows for the current filter selection.")
+    st.caption(t("{count} valid rows for the current filter selection.", count=len(frame)))
     st.dataframe(frame.head(5000), width="stretch", hide_index=True, height=380)
     ui.download_frame(frame, f"{key}_filtered_values.csv", "Download filtered raw values (CSV)")
+    return frame
 
 
-def _audit_tab(audit, audit_state) -> None:
+def _audit_tab(audit, audit_state) -> pd.DataFrame | None:
     theme.section_title(
         "Data-quality audit",
         "Persisted audit artefact if available; otherwise the audit can be run in memory "
@@ -297,12 +330,14 @@ def _audit_tab(audit, audit_state) -> None:
     )
     if audit is None:
         theme.info_panel(
-            "No persisted audit is available. Run the audit below to display the full "
-            "data-quality report. The computed audit is held in memory only; the persisted "
-            "artefact is produced by the data-audit command."
+            t(
+                "No persisted audit is available. Run the audit below to display the full "
+                "data-quality report. The computed audit is held in memory only; the persisted "
+                "artefact is produced by the data-audit command."
+            )
         )
-        if st.button("Run data audit now", type="primary"):
-            with st.spinner("Running the data-quality audit ..."):
+        if st.button(t("Run data audit now"), type="primary"):
+            with st.spinner(t("Running the data-quality audit ...")):
                 state = run_audit_now()
             st.session_state["de_audit_override"] = state
             st.rerun()
@@ -311,7 +346,7 @@ def _audit_tab(audit, audit_state) -> None:
     if current is None:
         if override is not None and override.error:
             theme.error_panel(override.error, title="Audit failed")
-        return
+        return None
     summary = current.to_dict()["summary"]
     theme.metric_cards(
         [
@@ -321,16 +356,26 @@ def _audit_tab(audit, audit_state) -> None:
             ("Errors", str(summary["n_errors"]), None),
         ]
     )
-    source = "persisted artefact" if audit is not None else "computed in memory"
-    theme.footnote(f"Audit source: {source} \u00b7 generated {current.generated_at or '\u2014'}")
-    st.markdown("**Automated checks**")
-    st.dataframe(current.checks_frame(), width="stretch", hide_index=True, height=320)
+    source = (
+        t("persisted artefact") if audit is not None else t("computed in memory")
+    )
+    theme.footnote(
+        t(
+            "Audit source: {source} · generated {generated}",
+            source=source,
+            generated=current.generated_at or "—",
+        )
+    )
+    st.markdown(f"**{t('Automated checks')}**")
+    checks = current.checks_frame()
+    st.dataframe(checks, width="stretch", hide_index=True, height=320)
     if current.variables is not None and not current.variables.empty:
-        with st.expander("Variables", expanded=False):
+        with st.expander(t("Variables"), expanded=False):
             st.dataframe(current.variables, width="stretch", hide_index=True)
     if current.derived:
-        with st.expander("Derived interpretation", expanded=False):
+        with st.expander(t("Derived interpretation"), expanded=False):
             st.json(current.derived)
+    return checks
 
 
 def render() -> None:
@@ -343,16 +388,16 @@ def render() -> None:
     dataset = ui.ensure_dataset()
     audit = audit_state.audit
 
-    _metrics(state, audit, len(results_state.results))
+    metrics_context = _metrics(state, audit, len(results_state.results))
 
     # Sidebar inspection filters -------------------------------------------------
-    st.sidebar.markdown("### Inspection filters")
+    st.sidebar.markdown(f"### {t('Inspection filters')}")
     available_containers = [key for key in CONTAINER_ORDER]
     container = st.sidebar.selectbox(
-        "Data container",
+        t("Data container"),
         options=available_containers,
         index=0,
-        format_func=lambda key: f"{key} \u2014 {CONTAINERS[key].description[:52]}",
+        format_func=lambda key: f"{key} — {t(CONTAINERS[key].description)[:52]}",
         key="de_container",
     )
     probe = filters.probe_widget("de", default=None)
@@ -360,8 +405,12 @@ def render() -> None:
     if probe is not None:
         key = "M_ha2edM" if probe is Probe.MEASUREMENT else "M_ha2edR"
         st.sidebar.caption(
-            f"Probe filter overrides the container: showing `{key}` "
-            f"({probe.label} eardrum pressure)."
+            t(
+                "Probe filter overrides the container: showing `{key}` "
+                "({probe_label} eardrum pressure).",
+                key=key,
+                probe_label=t(probe.label),
+            )
         )
     conditions = filters.condition_widget("de")
     families = filters.families_widget("de")
@@ -379,16 +428,30 @@ def render() -> None:
         cube, cube_error = _build_cube(dataset, key, probe, conditions, families, subjects, devices)
         if cube_error:
             theme.warning_panel(
-                f"The current filter selection could not be applied: {cube_error}. "
-                "Adjust the family/condition/device selection.",
+                t(
+                    "The current filter selection could not be applied: {error}. "
+                    "Adjust the family/condition/device selection.",
+                    error=cube_error,
+                ),
                 title="Empty selection",
             )
 
     tabs = st.tabs(
-        ["Overview & provenance", "Validity & NaN sessions", "Curves", "Raw values", "Audit"]
+        [
+            t("Overview & provenance"),
+            t("Validity & NaN sessions"),
+            t("Curves"),
+            t("Raw values"),
+            t("Audit"),
+        ]
     )
+    provenance_frame: pd.DataFrame | None = None
+    validity_tables: dict[str, object] = {}
+    curves_frame: pd.DataFrame | None = None
+    raw_frame: pd.DataFrame | None = None
+    audit_checks: pd.DataFrame | None = None
     with tabs[0]:
-        _provenance_tab(dataset, audit)
+        provenance_frame = _provenance_tab(dataset, audit)
         if dataset is not None:
             theme.section_title("Containers")
             rows = []
@@ -400,31 +463,62 @@ def render() -> None:
                         "container": container_key,
                         "shape": str(tuple(value.shape)),
                         "dtype": str(value.dtype),
-                        "description": spec.description,
+                        "description": t(spec.description),
                         "unit": spec.unit,
                     }
                 )
             st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
     with tabs[1]:
-        _validity_tab(dataset, audit)
+        validity_tables = _validity_tab(dataset, audit)
     with tabs[2]:
         if cube is None:
             theme.info_panel(
-                "No measurement cube is available for the current selection. The dataset "
-                "must be loaded to inspect curves."
+                t(
+                    "No measurement cube is available for the current selection. The dataset "
+                    "must be loaded to inspect curves."
+                )
             )
         else:
-            _curves_tab(cube, key, _reference_for(key))
+            curves_frame = _curves_tab(cube, key, _reference_for(key))
     with tabs[3]:
         if cube is None:
-            theme.info_panel("No measurement cube is available for the current selection.")
+            theme.info_panel(t("No measurement cube is available for the current selection."))
         else:
-            _raw_tab(cube, key, _reference_for(key))
+            raw_frame = _raw_tab(cube, key, _reference_for(key))
     with tabs[4]:
-        _audit_tab(audit, audit_state)
+        audit_checks = _audit_tab(audit, audit_state)
 
     theme.footnote(
-        "All values are shown exactly as measured: NaN entries and structurally invalid entries "
-        "are masked, never imputed. "
-        f"Configured analysis floor: {config.analysis.level_floor_db:g} dB."
+        t(
+            "All values are shown exactly as measured: NaN entries and structurally invalid entries "
+            "are masked, never imputed. "
+            "Configured analysis floor: {floor:g} dB.",
+            floor=config.analysis.level_floor_db,
+        )
+    )
+
+    from app.components import ai_analysis as ai
+
+    ai.render_ai_analysis(
+        "data_explorer",
+        context={
+            "filters": {
+                "container": key,
+                "probe": probe.label if probe is not None else "any",
+                "conditions": [condition.label for condition in conditions],
+                "families": list(families),
+                "subjects": list(subjects),
+                "device_codes": list(devices),
+            },
+            "metrics": metrics_context,
+            "tables": {
+                "provenance": provenance_frame,
+                "session_validity": validity_tables.get("session_validity"),
+                "structural_rules": validity_tables.get("structural_rules"),
+                "filtered_curves": curves_frame,
+                "raw_values": raw_frame,
+                "audit_checks": audit_checks,
+            },
+        },
+        title=TITLE,
     )

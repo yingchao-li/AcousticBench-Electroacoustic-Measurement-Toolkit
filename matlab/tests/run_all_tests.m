@@ -51,8 +51,10 @@ results = runner.run(suite);
 
 nTotal = numel(results);
 nFailed = nnz([results.Failed]);
-nIncomplete = nnz([results.Incomplete]);
-nPassed = nTotal - nFailed - nIncomplete;
+% A result that errors is both Failed and Incomplete in matlab.unittest.
+% Report assumption-filtered tests separately without double-counting them.
+nIncomplete = nnz([results.Incomplete] & ~[results.Failed]);
+nPassed = nnz([results.Passed]);
 totalDuration = sum([results.Duration]);
 
 fprintf('\nSummary: %d passed, %d failed, %d incomplete (%.2f s)\n', ...

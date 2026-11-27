@@ -38,11 +38,10 @@ Each experiment directory contains `result.json`, `summary.md`,
 | E12 | Filter Response Estimation | synthetic | 250 cases; reference MAE median 0.016 dB, max 0.069 dB (target 0.5 dB) | ✅ |
 | E13 | Dynamic Compression | synthetic | static curve max error 0.015 dB; measured ratio 3.00 (configured 3.0); attack settling 2.94 ms (5 ms time constant), release 237 ms (50 ms) | ✅ |
 | E14 | Fault Injection | synthetic | 6/6 faults recovered within tolerance; mean relative error 0.001 %; deterministic ×10 | ✅ |
-| E15 | MATLAB–Python Agreement | real + synthetic | Port-vs-production: max \|Δ\| 0.0 dB (Hha bands), 5.3 × 10⁻¹⁵ dB (REOIG), 0.0085 dB (SNR); **MATLAB execution not run (MATLAB unavailable)** | ⚠️ |
+| E15 | MATLAB–Python Agreement | real + synthetic | Real MATLAB R2026b export: 163/163 emitted rows passed; max \|Δ\| 0.008466 dB (SNR, tolerance 0.05 dB), acoustic dB metrics ≤ 2.132 × 10⁻¹⁴ dB | ✅ |
 | E16 | Runtime Benchmark | — | 14 operations; total 304 ms; slowest data load 222 ms; no MATLAB timing | ✅ |
 
-Legend: ✅ executed and verified; ⚠️ executed but one external component
-(MATLAB) is unavailable and explicitly marked unverified.
+Legend: ✅ executed and verified.
 
 ---
 
@@ -226,11 +225,14 @@ the production implementation on real-data band levels/REOIG/PTPE and on
 synthetic gain/SNR/THD signals; (2) the MATLAB input MAT-file and CSV contract
 are produced, and MATLAB is executed if available.
 
-**Result:** port agreement passes all six comparisons — Hha bands 0.0 dB,
-REOIG 5.3 × 10⁻¹⁵ dB, PTPE 1.1 × 10⁻¹⁴ dB, gain 2.7 × 10⁻¹⁵ dB, SNR 0.0085 dB,
-THD 1.5 × 10⁻¹² pp. **MATLAB is not installed**, so MATLAB-side agreement is
-recorded as `matlab_status = "not_run"` with the reason. This is not a MATLAB
-verification claim; see [`matlab_status.md`](matlab_status.md).
+**Result:** the independent port agreement passes all six comparisons. A real
+MATLAB R2026b Update 1 process then wrote 163 rows (142 real-data references +
+21 synthetic metrics), and all 163 matched Python rows passed. Max absolute
+differences were 0.008466 dB for SNR (0.05 dB tolerance), 2.132 × 10⁻¹⁴ dB
+for acoustic/dataset dB metrics, and 1.452 × 10⁻¹² percentage points for THD.
+Four frequency-response placeholders are intentionally omitted because the E15
+input contains no analytic `fr_mae_db` reference. See
+[`matlab_status.md`](matlab_status.md).
 
 ## E16 — Runtime Benchmark
 
@@ -238,8 +240,8 @@ verification claim; see [`matlab_status.md`](matlab_status.md).
 signals.
 
 **Result:** total 304 ms; data loading dominates (222 ms); FFT/STFT/PSD,
-filtering, virtual-HA processing and estimators are each ≤ 40 ms. No MATLAB
-timing is reported because MATLAB is unavailable. The benchmark is a relative
+filtering, virtual-HA processing and estimators are each ≤ 40 ms. E16 did not
+benchmark MATLAB. The benchmark is a relative
 regression baseline on the build machine (macOS arm64, 10 cores, Python 3.12).
 
 ---

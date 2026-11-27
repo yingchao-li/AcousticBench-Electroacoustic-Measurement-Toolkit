@@ -17,6 +17,7 @@ pending.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
@@ -60,6 +61,8 @@ class AgreementComparison:
     median_abs_diff: float
     tolerance: float
     passed: bool
+    max_rel_diff: float = float("nan")
+    median_rel_diff: float = float("nan")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -80,6 +83,8 @@ class CrossLanguageReport:
     expected_test_ids: int = 0
     matched_matlab_test_ids: int = 0
     notes: list[str] = field(default_factory=list)
+    matlab_comparison_csv: str | None = None
+    matlab_log: str | None = None
 
     @property
     def port_agreement_passed(self) -> bool:
@@ -103,6 +108,8 @@ class CrossLanguageReport:
             "inputs_mat": self.inputs_mat,
             "expected_test_ids": self.expected_test_ids,
             "matched_matlab_test_ids": self.matched_matlab_test_ids,
+            "matlab_comparison_csv": self.matlab_comparison_csv,
+            "matlab_log": self.matlab_log,
             "port_agreement_passed": self.port_agreement_passed,
             "matlab_agreement_passed": self.matlab_agreement_passed,
             "notes": list(self.notes),
@@ -117,11 +124,28 @@ class CrossLanguageReport:
 
 
 def matlab_executable() -> str | None:
-    """Return the MATLAB executable path if MATLAB is installed."""
+    """Return the MATLAB executable path if MATLAB is installed.
+
+    Discovery deliberately checks ``PATH`` first, then the standard macOS
+    application-bundle locations.  MATLAB installers do not add the command
+    line launcher to ``PATH`` by default on macOS.
+    """
     for name in ("matlab", "MATLAB"):
         executable = shutil.which(name)
         if executable:
             return executable
+    applications = Path("/Applications")
+    preferred = applications / "MATLAB_R2026b.app" / "bin" / "matlab"
+    if preferred.is_file():
+        return str(preferred)
+    candidates = sorted(
+        applications.glob("MATLAB_R*.app/bin/matlab"),
+        key=lambda path: path.as_posix(),
+        reverse=True,
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
     return None
 
 
@@ -270,6 +294,9 @@ def run_matlab_export(
     repo_root: str | Path,
     *,
     timeout_s: float = 600.0,
+    input_path: str | Path | None = None,
+    output_path: str | Path | None = None,
+    log_path: str | Path | None = None,
 ) -> tuple[Path | None, str | None]:
     """Run ``matlab/run_cross_language_export.m`` unattended.
 
@@ -278,12 +305,25 @@ def run_matlab_export(
     """
     executable = matlab_executable()
     if executable is None:
-        return None, "MATLAB executable not found on PATH; MATLAB-side comparison was not executed."
+        return None, (
+            "MATLAB executable not found on PATH or in /Applications/MATLAB_R*.app/bin; "
+            "MATLAB-side comparison was not executed."
+        )
     root = Path(repo_root).resolve()
     script = root / "matlab" / "run_cross_language_export.m"
     if not script.is_file():
         return None, f"MATLAB export script not found: {script}"
-    csv_path = root / "results" / "validation" / "matlab_reference.csv"
+    csv_path = (
+        Path(output_path).resolve()
+        if output_path is not None
+        else root / "results" / "validation" / "matlab_reference.csv"
+    )
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    environment = os.environ.copy()
+    if input_path is not None:
+        environment["ACOUSTICBENCH_INPUT"] = str(Path(input_path).resolve())
+    if output_path is not None:
+        environment["ACOUSTICBENCH_OUTPUT"] = str(csv_path)
     command = [
         executable,
         "-batch",
@@ -296,9 +336,25 @@ def run_matlab_export(
             capture_output=True,
             text=True,
             timeout=float(timeout_s),
+            env=environment,
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         return None, f"MATLAB execution failed: {type(exc).__name__}: {exc}"
+    if log_path is not None:
+        log = Path(log_path)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(
+            "COMMAND\n"
+            + " ".join(command)
+            + "\n\nENVIRONMENT OVERRIDES\n"
+            + f"ACOUSTICBENCH_INPUT={environment.get('ACOUSTICBENCH_INPUT', '<default>')}\n"
+            + f"ACOUSTICBENCH_OUTPUT={environment.get('ACOUSTICBENCH_OUTPUT', '<default>')}"
+            + "\n\nSTDOUT\n"
+            + (completed.stdout or "")
+            + "\nSTDERR\n"
+            + (completed.stderr or ""),
+            encoding="utf-8",
+        )
     if completed.returncode != 0:
         message = (completed.stderr or completed.stdout or "").strip().splitlines()
         tail = "\n".join(message[-5:]) if message else "no output"
@@ -323,7 +379,13 @@ def _compare_series(
     joined = joined.dropna()
     if joined.empty:
         return AgreementComparison(name, unit, 0, float("nan"), float("nan"), tolerance, False)
-    differences = np.abs(joined["expected"].to_numpy(dtype=float) - joined["actual"].to_numpy(dtype=float))
+    expected_values = joined["expected"].to_numpy(dtype=float)
+    actual_values = joined["actual"].to_numpy(dtype=float)
+    differences = np.abs(expected_values - actual_values)
+    # Relative differences are diagnostic only.  Absolute tolerances decide
+    # pass/fail because relative error is not meaningful for a dB value near
+    # zero.  The epsilon floor keeps the diagnostic finite at exact zero.
+    relative = differences / np.maximum(np.abs(expected_values), np.finfo(float).eps)
     return AgreementComparison(
         name=name,
         unit=unit,
@@ -332,6 +394,8 @@ def _compare_series(
         median_abs_diff=float(np.median(differences)),
         tolerance=float(tolerance),
         passed=bool(np.max(differences) <= float(tolerance)),
+        max_rel_diff=float(np.max(relative)),
+        median_rel_diff=float(np.median(relative)),
     )
 
 
@@ -558,6 +622,8 @@ def run_cross_language_validation(
     matlab_error: str | None = None
     matlab_status = "not_run"
     matlab_comparisons: list[AgreementComparison] = []
+    comparison_csv: Path | None = None
+    matlab_log: Path | None = None
     matched_ids = 0
     if executable is None:
         matlab_error = (
@@ -567,9 +633,13 @@ def run_cross_language_validation(
         )
         notes.append("MATLAB-side agreement not executed; only port-vs-production agreement is reported.")
     else:
+        matlab_log = directory / "matlab_execution.log"
         matlab_csv, matlab_error = run_matlab_export(
             config.root,
             timeout_s=float(config.experiment_params("E15").get("matlab_timeout_s", 600)),
+            input_path=mat_path,
+            output_path=directory / "matlab_reference.csv",
+            log_path=matlab_log,
         )
         if matlab_csv is not None:
             matlab_status = "executed"
@@ -585,17 +655,32 @@ def run_cross_language_validation(
                     how="inner",
                 )
                 matched_ids = int(len(merged))
+                merged["abs_diff"] = np.abs(
+                    merged["expected_python"].to_numpy(dtype=float)
+                    - merged["value"].to_numpy(dtype=float)
+                )
+                merged["relative_diff"] = merged["abs_diff"].to_numpy(dtype=float) / np.maximum(
+                    np.abs(merged["expected_python"].to_numpy(dtype=float)),
+                    np.finfo(float).eps,
+                )
+                quantity_tolerances = {
+                    "gain_db": tolerances["gain_db"],
+                    "snr_db": tolerances["snr_db"],
+                    "thd_percent": tolerances["thd_percent"],
+                    "fr_mae_db": tolerances["fr_mae_db"],
+                    "hha_band_db": tolerances["band_db"],
+                    "reoig_db": tolerances["band_db"],
+                    "ptpe_hha_db": tolerances["band_db"],
+                    "delta_t_db": tolerances["band_db"],
+                }
+                merged["tolerance"] = merged["quantity"].map(quantity_tolerances).fillna(
+                    tolerances["band_db"]
+                )
+                merged["passed"] = merged["abs_diff"] <= merged["tolerance"]
+                comparison_csv = directory / "matlab_comparison_details.csv"
+                merged.to_csv(comparison_csv, index=False)
                 for quantity, group in merged.groupby("quantity"):
-                    tolerance = {
-                        "gain_db": tolerances["gain_db"],
-                        "snr_db": tolerances["snr_db"],
-                        "thd_percent": tolerances["thd_percent"],
-                        "fr_mae_db": tolerances["fr_mae_db"],
-                        "hha_band_db": tolerances["band_db"],
-                        "reoig_db": tolerances["band_db"],
-                        "ptpe_hha_db": tolerances["band_db"],
-                        "delta_t_db": tolerances["band_db"],
-                    }.get(str(quantity), tolerances["band_db"])
+                    tolerance = quantity_tolerances.get(str(quantity), tolerances["band_db"])
                     unit = "%" if quantity == "thd_percent" else "dB"
                     matlab_comparisons.append(
                         _compare_series(
@@ -609,6 +694,22 @@ def run_cross_language_validation(
                 if matched_ids == 0:
                     notes.append(
                         "MATLAB CSV was produced but no test_id matched the Python expected table."
+                    )
+                elif matched_ids < len(expected_all):
+                    unmatched = expected_all.merge(
+                        reference[["test_id", "quantity"]],
+                        on=["test_id", "quantity"],
+                        how="left",
+                        indicator=True,
+                    )
+                    missing = unmatched.loc[unmatched["_merge"] == "left_only"]
+                    notes.append(
+                        f"{len(missing)} expected rows were not emitted by MATLAB: "
+                        + ", ".join(
+                            f"{row.test_id}/{row.quantity}" for row in missing.itertuples()
+                        )
+                        + ". Frequency-response placeholders have no analytic expected value "
+                        "and are intentionally omitted by the E15 contract."
                     )
         else:
             notes.append(f"MATLAB execution failed: {matlab_error}")
@@ -625,6 +726,8 @@ def run_cross_language_validation(
         expected_test_ids=int(len(expected_all)),
         matched_matlab_test_ids=matched_ids,
         notes=notes,
+        matlab_comparison_csv=str(comparison_csv) if comparison_csv else None,
+        matlab_log=str(matlab_log) if matlab_log and matlab_log.is_file() else None,
     )
     report.save(directory)
     return report

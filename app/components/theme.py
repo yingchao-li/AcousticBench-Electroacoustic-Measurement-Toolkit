@@ -11,6 +11,8 @@ from typing import Iterable, Sequence
 
 import streamlit as st
 
+from app.i18n import t
+
 BRAND_TITLE = "AcousticBench"
 BRAND_SUBTITLE = "Electroacoustic Measurement, Validation & Reporting Toolkit"
 
@@ -83,7 +85,7 @@ def sidebar_brand() -> None:
         f"""
         <div class="acb-brand">
           <div class="title">{BRAND_TITLE}</div>
-          <div class="subtitle">{BRAND_SUBTITLE}</div>
+          <div class="subtitle">{t(BRAND_SUBTITLE)}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -102,19 +104,25 @@ def sidebar_status_line(label: str, value: str, *, ok: bool | None = None) -> No
 
 
 def page_header(title: str, subtitle: str = "", *, eyebrow: str = "") -> None:
-    """Render the page title block."""
+    """Render the page title block (title/subtitle/eyebrow are translated)."""
     if eyebrow:
-        st.markdown(f"<div class='acb-eyebrow'>{eyebrow}</div>", unsafe_allow_html=True)
-    st.title(title)
+        st.markdown(
+            f"<div class='acb-eyebrow'>{t(eyebrow)}</div>", unsafe_allow_html=True
+        )
+    st.title(t(title))
     if subtitle:
-        st.markdown(f"<div class='acb-subtitle'>{subtitle}</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='acb-subtitle'>{t(subtitle)}</div>", unsafe_allow_html=True
+        )
 
 
 def section_title(title: str, description: str = "") -> None:
-    """Render a section heading with an optional description."""
-    st.subheader(title)
+    """Render a section heading with an optional description (both translated)."""
+    st.subheader(t(title))
     if description:
-        st.markdown(f"<div class='acb-note'>{description}</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='acb-note'>{t(description)}</div>", unsafe_allow_html=True
+        )
 
 
 def metric_cards(items: Sequence[tuple[str, str, str | None]]) -> None:
@@ -123,12 +131,15 @@ def metric_cards(items: Sequence[tuple[str, str, str | None]]) -> None:
     Parameters
     ----------
     items:
-        ``(label, value, help)`` triples.  ``help`` may be ``None``.
+        ``(label, value, help)`` triples.  ``help`` may be ``None``; both label
+        and help are translated.
     """
     columns = st.columns(len(items)) if items else []
     for column, (label, value, help_text) in zip(columns, items):
         with column:
-            st.metric(label=label, value=value, help=help_text, border=True)
+            st.metric(
+                label=t(label), value=value, help=t(help_text) if help_text else None, border=True
+            )
 
 
 def info_panel(message: str) -> None:
@@ -137,14 +148,14 @@ def info_panel(message: str) -> None:
 
 def warning_panel(message: str, title: str = "Attention") -> None:
     st.markdown(
-        f"<div class='acb-warning'><strong>{title}.</strong> {message}</div>",
+        f"<div class='acb-warning'><strong>{t(title)}.</strong> {message}</div>",
         unsafe_allow_html=True,
     )
 
 
 def error_panel(message: str, title: str = "Error") -> None:
     st.markdown(
-        f"<div class='acb-error'><strong>{title}.</strong> {message}</div>",
+        f"<div class='acb-error'><strong>{t(title)}.</strong> {message}</div>",
         unsafe_allow_html=True,
     )
 
@@ -164,9 +175,9 @@ def status_badge(status: str) -> str:
     background, foreground = colours.get(normalised, ("#eef2f6", "#33434f"))
     return (
         f"<span style='background:{background};color:{foreground};border-radius:999px;"
-        f"padding:2px 10px;font-size:.76rem;font-weight:600;'>{normalised}</span>"
+        f"padding:2px 10px;font-size:.76rem;font-weight:600;'>{t(normalised)}</span>"
     )
 
 
 def bullet_list(items: Iterable[str]) -> None:
-    st.markdown("\n".join(f"- {item}" for item in items))
+    st.markdown("\n".join(f"- {t(item)}" for item in items))

@@ -200,8 +200,9 @@ frequencyLayout.ColumnWidth = {110, '1x'};
 frequencyLayout.RowSpacing = 4;
 
 addGridLabel(frequencyLayout, 'Family', 1);
+frequencyFamilyItems = familyLabels(devices);
 ui.familyDropdown = uidropdown(frequencyLayout, ...
-    'Items', familyLabels(devices), 'Value', familyLabels(devices){1});
+    'Items', frequencyFamilyItems, 'Value', frequencyFamilyItems{1});
 ui.familyDropdown.Layout.Row = 1;
 ui.familyDropdown.Layout.Column = 2;
 
@@ -254,8 +255,9 @@ feedbackLayout.ColumnWidth = {110, '1x'};
 feedbackLayout.RowSpacing = 4;
 
 addGridLabel(feedbackLayout, 'Device', 1);
+feedbackDeviceItems = deviceLabels(devices);
 ui.feedbackDeviceDropdown = uidropdown(feedbackLayout, ...
-    'Items', deviceLabels(devices), 'Value', deviceLabels(devices){2});
+    'Items', feedbackDeviceItems, 'Value', feedbackDeviceItems{2});
 ui.feedbackDeviceDropdown.Layout.Row = 1;
 ui.feedbackDeviceDropdown.Layout.Column = 2;
 
@@ -348,8 +350,9 @@ thresholdLayout.ColumnWidth = {110, '1x'};
 thresholdLayout.RowSpacing = 4;
 
 addGridLabel(thresholdLayout, 'Family', 1);
+thresholdFamilyItems = familyLabels(devices);
 ui.thresholdFamilyDropdown = uidropdown(thresholdLayout, ...
-    'Items', familyLabels(devices), 'Value', familyLabels(devices){1});
+    'Items', thresholdFamilyItems, 'Value', thresholdFamilyItems{1});
 ui.thresholdFamilyDropdown.Layout.Row = 1;
 ui.thresholdFamilyDropdown.Layout.Column = 2;
 

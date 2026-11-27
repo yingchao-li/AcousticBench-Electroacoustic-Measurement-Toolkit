@@ -17,8 +17,9 @@ from acousticbench.measurements.transfer import hha_db_spl
 from acousticbench.stats.bands import Band, octave_bands, third_octave_bands
 from acousticbench.stats.icc import icc_2_1
 from acousticbench.types import Condition, Probe
-from app.components import filters, plotting, theme, ui
+from app.components import ai_analysis as ai, filters, plotting, theme, ui
 from app.components.data import get_config, result_for
+from app.i18n import t
 
 TITLE = "Repeatability"
 SUBTITLE = (
@@ -122,14 +123,15 @@ def render() -> None:
     if dataset is None:
         return
 
-    st.sidebar.markdown("### Repeatability filters")
+    st.sidebar.markdown(f"### {t('Repeatability filters')}")
     families = filters.families_widget("rp")
     subjects = filters.subjects_widget("rp", dataset)
+    band_labels = {"octave": "Octave bands", "third_octave": "One-third-octave bands"}
     band_method = st.sidebar.radio(
-        "Frequency bands",
+        t("Frequency bands"),
         options=["octave", "third_octave"],
         index=0,
-        format_func=lambda value: "Octave bands" if value == "octave" else "One-third-octave bands",
+        format_func=lambda value: t(band_labels[value]),
         key="rp_band_method",
     )
     bands = octave_bands() if band_method == "octave" else third_octave_bands()
@@ -139,10 +141,10 @@ def render() -> None:
         "1000 - 8000 Hz": (1000.0, 8000.0),
     }
     band_label = st.sidebar.selectbox(
-        "Summary band for per-family comparison",
+        t("Summary band for per-family comparison"),
         options=list(band_options),
         index=1,
-        help="Wide band used for the per-device repeatability comparison.",
+        help=t("Wide band used for the per-device repeatability comparison."),
         key="rp_band_hz",
     )
     band_hz = band_options[band_label]
@@ -156,20 +158,25 @@ def render() -> None:
         subjects=subjects or None,
     )
     if error is not None or cube is None:
-        theme.error_panel(f"Repeatability inputs unavailable: {error}")
+        theme.error_panel(t("Repeatability inputs unavailable: {error}", error=error))
         return
 
     if not _HAS_REPEATABILITY:
         theme.warning_panel(
-            "The <code>measurements.repeatability</code> module could not be imported "
-            f"({_REPEATABILITY_ERROR}); the page falls back to an equivalent direct numpy "
-            "computation. Per-frequency SDs use ddof=1 and no imputation; band levels use an "
-            "arithmetic mean of dB values inside each band (documented approximation).",
+            t(
+                "The <code>measurements.repeatability</code> module could not be imported "
+                "({error}); the page falls back to an equivalent direct numpy computation. "
+                "Per-frequency SDs use ddof=1 and no imputation; band levels use an arithmetic "
+                "mean of dB values inside each band (documented approximation).",
+                error=_REPEATABILITY_ERROR,
+            ),
             title="Fallback computation",
         )
         sd_frame = _fallback_sd_by_frequency(cube)
         band_frame = _fallback_band_summary(cube, tuple(bands))
-        per_device_frame = _fallback_band_summary(cube, (Band("500\u20134000 Hz", 1414.2, band_hz[0], band_hz[1]),))
+        per_device_frame = _fallback_band_summary(
+            cube, (Band("500\u20134000 Hz", 1414.2, band_hz[0], band_hz[1]),)
+        )
         source = "numpy fallback"
     else:
         sd_frame, sd_error = ui.safe_call(_repeatability.reinsertion_sd_by_frequency, cube)
@@ -179,13 +186,16 @@ def render() -> None:
         )
         if any(value is not None for value in (sd_error, band_error, device_error)):
             theme.error_panel(
-                f"Repeatability could not be computed: {sd_error or band_error or device_error}"
+                t(
+                    "Repeatability could not be computed: {error}",
+                    error=sd_error or band_error or device_error,
+                )
             )
             return
         source = "measurements.repeatability"
 
     if sd_frame is None or sd_frame.empty:
-        st.info("No valid reinsertion pairs exist for the current selection.")
+        st.info(t("No valid reinsertion pairs exist for the current selection."))
         return
 
     primary = sd_frame.loc[(sd_frame["frequency_hz"] >= 500.0) & (sd_frame["frequency_hz"] <= 4000.0)]
@@ -197,15 +207,29 @@ def render() -> None:
     )
     theme.metric_cards(
         [
-            ("Within-subject SD (500\u20134000 Hz)", f"{median_sd:.2f} dB", "Median over frequencies, devices, subjects."),
-            ("ICC(2,1)", f"{median_icc:.2f}" if np.isfinite(median_icc) else "\u2014", "Median over bands and devices."),
+            (
+                "Within-subject SD (500\u20134000 Hz)",
+                f"{median_sd:.2f} dB",
+                "Median over frequencies, devices, subjects.",
+            ),
+            (
+                "ICC(2,1)",
+                f"{median_icc:.2f}" if np.isfinite(median_icc) else "\u2014",
+                "Median over bands and devices.",
+            ),
             ("Subjects", str(int(sd_frame["subject"].nunique())), None),
             ("Families", str(int(sd_frame["family"].nunique())), None),
-            ("Computation", source, "Module used for this page's repeatability analysis."),
+            (
+                "Computation",
+                source,
+                "Module used for this page's repeatability analysis.",
+            ),
         ]
     )
 
-    tabs = st.tabs(["Frequency-resolved SD", "Band summary", "Per-family comparison"])
+    tabs = st.tabs(
+        [t("Frequency-resolved SD"), t("Band summary"), t("Per-family comparison")]
+    )
     with tabs[0]:
         theme.section_title(
             "Frequency-resolved reinsertion SD",
@@ -229,7 +253,9 @@ def render() -> None:
             y_reference=None,
         )
         st.plotly_chart(figure, width="stretch")
-        ui.download_frame(curve, "reinsertion_sd_by_frequency.csv", "Download frequency-resolved SD (CSV)")
+        ui.download_frame(
+            curve, "reinsertion_sd_by_frequency.csv", "Download frequency-resolved SD (CSV)"
+        )
     with tabs[1]:
         theme.section_title(
             "Band-level repeatability",
@@ -237,7 +263,7 @@ def render() -> None:
             "repeatability coefficient 1.96\u00b7\u221a2\u00b7SD and ICC(2,1).",
         )
         if band_frame is None or band_frame.empty:
-            st.info("No band repeatability could be computed for the current selection.")
+            st.info(t("No band repeatability could be computed for the current selection."))
         else:
             sd_heat = _family_band_value(band_frame, "sd_reinsertion_db_median")
             figure = plotting.heatmap_figure(
@@ -246,7 +272,7 @@ def render() -> None:
                 columns="band",
                 value="sd_reinsertion_db_median",
                 title="Median within-subject SD per band [dB]",
-                colorbar_title="SD [dB]",
+                colorbar_title=t("SD [dB]"),
                 colorscale="YlOrRd",
                 zmid=None,
                 height=420,
@@ -271,11 +297,15 @@ def render() -> None:
             ui.download_frame(band_frame, "repeatability_band_summary.csv", "Download band summary (CSV)")
     with tabs[2]:
         theme.section_title(
-            f"Per-family comparison \u2014 {band_hz[0]:g}\u2013{band_hz[1]:g} Hz",
+            t(
+                "Per-family comparison \u2014 {low:g}\u2013{high:g} Hz",
+                low=band_hz[0],
+                high=band_hz[1],
+            ),
             "One wide band per family: ICC(2,1) and the median within-subject SD.",
         )
         if per_device_frame is None or per_device_frame.empty:
-            st.info("No per-device repeatability could be computed for the current selection.")
+            st.info(t("No per-device repeatability could be computed for the current selection."))
         else:
             summary = (
                 per_device_frame.groupby(["family"], as_index=False)
@@ -294,7 +324,7 @@ def render() -> None:
                 go.Bar(
                     x=summary["family_label"],
                     y=summary["sd_reinsertion_db_median"],
-                    name="Median within-subject SD [dB]",
+                    name=t("Median within-subject SD [dB]"),
                     marker_color=[plotting.family_colour(family) for family in summary["family"]],
                     hovertemplate="%{x}<br>SD %{y:.2f} dB<extra></extra>",
                 )
@@ -303,7 +333,7 @@ def render() -> None:
                 go.Scatter(
                     x=summary["family_label"],
                     y=summary["icc_2_1"],
-                    name="ICC(2,1)",
+                    name=t("ICC(2,1)"),
                     mode="markers+lines",
                     yaxis="y2",
                     marker=dict(size=9, color="#22303c"),
@@ -312,21 +342,57 @@ def render() -> None:
             )
             figure.update_layout(
                 template=plotting.PLOTLY_TEMPLATE,
-                title=f"Repeatability per family, {band_hz[0]:g}\u2013{band_hz[1]:g} Hz",
-                yaxis=dict(title="Within-subject SD [dB]"),
-                yaxis2=dict(title="ICC(2,1)", overlaying="y", side="right", range=[0, 1]),
+                title=t(
+                    "Repeatability per family, {low:g}\u2013{high:g} Hz",
+                    low=band_hz[0],
+                    high=band_hz[1],
+                ),
+                yaxis=dict(title=t("Within-subject SD [dB]")),
+                yaxis2=dict(title=t("ICC(2,1)"), overlaying="y", side="right", range=[0, 1]),
                 height=430,
                 legend=dict(orientation="h", y=1.02, x=0),
             )
             st.plotly_chart(figure, width="stretch")
             st.dataframe(summary, width="stretch", hide_index=True)
-            ui.download_frame(summary, "repeatability_per_family.csv", "Download per-family summary (CSV)")
+            ui.download_frame(
+                summary, "repeatability_per_family.csv", "Download per-family summary (CSV)"
+            )
 
     theme.section_title("Persisted E03 results")
-    ui.result_summary_panel(result_for("E03"), code="E03", title="Measurement Repeatability")
+    ui.result_summary_panel(
+        result_for("E03"), code="E03", title=t("Measurement Repeatability")
+    )
     config = get_config()
     theme.footnote(
-        f"Within-subject reinsertion SD uses the sample standard deviation (ddof=1); "
-        f"undefined cells (fewer than two valid reinsertions) remain NaN. "
-        f"Configured ICC method: {config.get('experiments.params.E03.icc_method', 'icc2')}."
+        t(
+            "Within-subject reinsertion SD uses the sample standard deviation (ddof=1); "
+            "undefined cells (fewer than two valid reinsertions) remain NaN. "
+            "Configured ICC method: {method}.",
+            method=config.get("experiments.params.E03.icc_method", "icc2"),
+        )
+    )
+
+    ai.render_ai_analysis(
+        "repeatability",
+        context={
+            "filters": {
+                "families": families or "all",
+                "subjects": subjects,
+                "band_method": band_method,
+                "summary_band": band_label,
+            },
+            "metrics": {
+                "median_sd_db_500_4000_hz": median_sd,
+                "median_icc_2_1": median_icc,
+                "n_subjects": int(sd_frame["subject"].nunique()),
+                "n_families": int(sd_frame["family"].nunique()),
+                "computation": source,
+            },
+            "tables": {
+                "reinsertion_sd_by_frequency": sd_frame,
+                "band_repeatability": band_frame,
+                "per_device_repeatability": per_device_frame,
+            },
+        },
+        title=TITLE,
     )

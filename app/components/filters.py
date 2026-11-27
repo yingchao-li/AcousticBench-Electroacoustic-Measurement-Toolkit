@@ -14,6 +14,7 @@ import streamlit as st
 from acousticbench.data.dataset import AcousticDataset
 from acousticbench.stats.bands import Band, octave_bands, third_octave_bands
 from acousticbench.types import DEVICES, FAMILIES, Condition, DeviceSpec, Probe
+from app.i18n import t
 
 __all__ = [
     "band_set_widget",
@@ -40,12 +41,14 @@ def families_widget(
     choices = list(options or [(family, label) for family, label, _ in FAMILIES])
     lookup = dict(choices)
     selected = _sidebar().multiselect(
-        "Earpiece family",
+        t("Earpiece family"),
         options=[family for family, _ in choices],
         default=[family for family, _ in choices] if default_all else [],
-        format_func=lambda family: lookup.get(family, family),
+        format_func=lambda family: t(lookup.get(family, family)),
         key=f"{key}_families",
-        help="All seven earpiece families are available; dome families have no reference-probe data.",
+        help=t(
+            "All seven earpiece families are available; dome families have no reference-probe data."
+        ),
     )
     return selected
 
@@ -60,12 +63,12 @@ def condition_widget(
     normalised = [Condition(value) for value in options]
     default_values = {Condition(value) for value in default}
     selected = _sidebar().multiselect(
-        "Probe condition",
+        t("Probe condition"),
         options=normalised,
         default=[condition for condition in normalised if condition in default_values],
-        format_func=lambda condition: condition.label,
+        format_func=lambda condition: t(condition.label),
         key=f"{key}_conditions",
-        help=(
+        help=t(
             "Reference: only the reference probe tube in place. "
             "Measurement: the measurement probe tube is additionally inserted."
         ),
@@ -83,10 +86,10 @@ def probe_widget(key: str, *, default: Probe | str | None = Probe.MEASUREMENT) -
     }
     default_value = "any" if default is None else Probe(default).value
     selected = _sidebar().radio(
-        "Probe microphone",
+        t("Probe microphone"),
         options=options,
         index=options.index(default_value),
-        format_func=lambda value: labels[value],
+        format_func=lambda value: t(labels[value]),
         key=f"{key}_probe",
     )
     return None if selected == "any" else Probe(selected)
@@ -100,11 +103,13 @@ def subjects_widget(key: str, dataset: AcousticDataset | None = None) -> list[in
         else list(range(1, 15))
     )
     return _sidebar().multiselect(
-        "Subjects",
+        t("Subjects"),
         options=subjects,
         default=subjects,
         key=f"{key}_subjects",
-        help="Subject is the independent statistical unit; reinsertions are technical repeats.",
+        help=t(
+            "Subject is the independent statistical unit; reinsertions are technical repeats."
+        ),
     )
 
 
@@ -116,7 +121,7 @@ def reinsertion_widget(key: str, dataset: AcousticDataset | None = None) -> list
         else [1, 2, 3]
     )
     return _sidebar().multiselect(
-        "Reinsertions",
+        t("Reinsertions"),
         options=reinsertions,
         default=reinsertions,
         key=f"{key}_reinsertions",
@@ -130,7 +135,7 @@ def device_widget(key: str, devices: Sequence[DeviceSpec]) -> list[int]:
         return []
     labels = {device.code: f"{device.code:>2d} \u00b7 {device.short_label}" for device in options}
     selected = _sidebar().multiselect(
-        "Device codes",
+        t("Device codes"),
         options=[device.code for device in options],
         default=[device.code for device in options],
         format_func=lambda code: labels.get(code, str(code)),
@@ -141,11 +146,12 @@ def device_widget(key: str, devices: Sequence[DeviceSpec]) -> list[int]:
 
 def band_set_widget(key: str) -> tuple[Band, ...]:
     """Band-set selector (octave / third-octave)."""
+    labels = {"octave": "Octave bands", "third_octave": "One-third-octave bands"}
     method = _sidebar().radio(
-        "Frequency bands",
+        t("Frequency bands"),
         options=["octave", "third_octave"],
         index=0,
-        format_func=lambda value: "Octave bands" if value == "octave" else "One-third-octave bands",
+        format_func=lambda value: t(labels[value]),
         key=f"{key}_band_method",
     )
     return octave_bands() if method == "octave" else third_octave_bands()

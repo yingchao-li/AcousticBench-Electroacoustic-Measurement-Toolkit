@@ -31,7 +31,10 @@ classdef testGuiConstruction < matlab.unittest.TestCase
             testCase.addTeardown(@() safeCloseFigure(app.Figure));
             testCase.verifyTrue(isvalid(app.Figure));
             testCase.verifyTrue(isa(app.Figure, 'matlab.ui.Figure'));
-            testCase.verifyEqual(app.Figure.Visible, 'off');
+            % R2026b returns matlab.lang.OnOffSwitchState; older releases
+            % returned char.  Normalise the representation while preserving
+            % the behavioural assertion that the test figure is hidden.
+            testCase.verifyEqual(char(app.Figure.Visible), 'off');
         end
 
         function testGuiHasSixTabs(testCase)

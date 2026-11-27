@@ -40,8 +40,11 @@ independent MATLAB implementation.
   waveform-derived ground truth and documented reference conditions.
 * **MATLAB + Python**: an independent MATLAB implementation, unit tests, a
   programmatic GUI and a cross-language export contract.
-* **Interfaces**: CLI (`acb`), nine-page Streamlit dashboard and PDF/Excel/HTML
-  report generation.
+* **Interfaces**: CLI (`acb`), a nine-page Streamlit dashboard with a runtime
+  **Chinese/English UI switch**, and PDF/Excel/HTML report generation.
+* **Optional AI page interpretation**: every dashboard page has an opt-in
+  "AI 解读本页" button that asks DeepSeek to explain what the page analyses and
+  what its current results imply (narrative only; never used by an analysis).
 
 ## Results at a glance
 
@@ -94,14 +97,16 @@ wider-range results are reported separately and never silently excluded.
 
 | Component | Status |
 |---|---|
-| Python core (data, measurements, stats, DSP, virtual HA, synthetic, experiments, validation) | **Executed and tested** — 557 tests passed (unit + integration + regression), 91.37 % total coverage (core packages 93.9 %) |
+| Python core (data, measurements, stats, DSP, virtual HA, synthetic, experiments, validation, AI client) | **Executed and tested** — 606 tests collected: 605 passed, 1 environment-dependent MATLAB-execution test failed in the sandboxed session (see [verification](docs/verification.md)); **91.16 %** total coverage of `src/acousticbench` |
 | E01–E16 experiments | **Executed**; artefacts committed under `results/experiments/` |
 | Data audit | **Executed** on the real 90 MB dataset; 0 errors, 0 warnings |
 | Synthetic target compliance | **Met** under the documented reference conditions |
-| Streamlit dashboard | Headless smoke test (server + health endpoint); interactive browsing not automated |
+| Streamlit dashboard | **Page-by-page headless smoke test** (`scripts/smoke_dashboard.py`, Streamlit `AppTest`) in Chinese and English; interactive browser behaviour not automated |
+| Dashboard Chinese UI | **Implemented** — runtime `中文 / English` switch, zh catalogues per page, static coverage checker (`scripts/check_i18n.py`); non-English fallback is the English source |
+| Optional AI interpretation | **Implemented and executed** — DeepSeek `deepseek-flash`; per-page context summary, four-section Chinese narrative, session cache; key from git-ignored `.env`; degrades gracefully when unconfigured/offline |
 | PDF / Excel / HTML reports | **Generated** from saved results; see `reports/` |
-| **MATLAB implementation, tests and GUI** | **Authored but NOT executed/verified** — MATLAB is not installed in the build environment. See [docs/matlab_status.md](docs/matlab_status.md). |
-| MATLAB–Python agreement (E15) | MATLAB side **not run**. An independent MATLAB-transcribed Python port agrees with the production implementation (max \|Δ\| ≈ 10⁻¹⁴ dB on band levels). This is *not* a MATLAB execution claim. |
+| **MATLAB implementation, tests and GUI** | **Executed on MATLAB R2026b Update 1** — batch: 67 passed, 0 failed, 4 GUI tests filtered; Desktop: 71 passed, 0 failed, 0 incomplete. GUI constructed with real `Data.mat`. See [docs/matlab_status.md](docs/matlab_status.md). |
+| MATLAB–Python agreement (E15) | **Real MATLAB execution passed**: 163/163 emitted rows within tolerance. Max \|Δ\| was 0.008466 dB for SNR (0.05 dB tolerance); real-data band/acoustic metrics agreed to ≤ 2.132 × 10⁻¹⁴ dB. Four FR placeholders are intentionally omitted by the contract. |
 
 ## Quickstart
 
@@ -152,6 +157,27 @@ Repeatability, Hearing Threshold, Statistical Analysis, Signal Laboratory,
 Validation, Report Center** — interactive filters, Plotly curves and heatmaps,
 virtual hearing-aid controls and one-click report downloads.
 
+**Language.** The UI switches between **中文 (default)** and **English** in the
+sidebar (`界面语言 / Language`). English source strings are the translation keys;
+`app/locales/zh/**/*.json` holds the Chinese catalogues and missing entries fall
+back to English. `python scripts/check_i18n.py --strict` verifies coverage and
+placeholder consistency.
+
+**Optional AI interpretation.** Each page ends with an **AI 解读本页** panel.
+On click it sends a summary of the page (filters, metrics and table heads — not
+the raw dataset) to DeepSeek and shows a four-section narrative: what the page
+analyses, what the current results imply, limitations, and a one-sentence
+conclusion. The feature is opt-in, cached per page, and clearly labelled as an
+interpretation rather than a validated result. Configure it with:
+
+```bash
+cp .env.example .env          # then set DEEPSEEK_API_KEY
+# optional: DEEPSEEK_MODEL=deepseek-v4-pro
+```
+
+Without a key the panel explains how to configure it and the rest of the
+dashboard keeps working. Never commit `.env`.
+
 ### 5. CLI overview
 
 ```text
@@ -180,12 +206,17 @@ AcousticBench/
 │   ├── experiments/         # E01–E16, runner, registry
 │   ├── validation/          # MATLAB-transcribed port + cross-language exchange
 │   ├── report/              # PDF (reportlab), Excel (xlsxwriter), HTML (jinja2)
+│   ├── ai/                  # optional DeepSeek client for dashboard narration
 │   └── cli.py               # `acb` entry point
 ├── app/                     # Streamlit dashboard (9 pages)
+│   ├── i18n.py              # runtime Chinese/English localisation
+│   ├── locales/zh/          # Chinese catalogues (common + one file per page)
+│   ├── components/          # cached data access, theme, filters, plotting, AI panel
 ├── matlab/                  # independent MATLAB implementation, GUI, tests
 ├── config/default.yaml      # single source of configuration
 ├── tests/                   # unit / integration / regression
-├── scripts/                 # install, fetch-data, verify, test, run, dashboard
+├── scripts/                 # install, fetch-data, verify, test, run, dashboard,
+│                            # i18n coverage check, page-by-page dashboard smoke test
 ├── results/                 # audit, experiments, validation, synthetic manifests
 ├── reports/                 # generated PDF/Excel/HTML
 ├── docs/                    # architecture, algorithms, data, experiments, limits
@@ -209,9 +240,13 @@ free-field inference.
 ## Requirements
 
 * Python ≥ 3.10 (developed on 3.12), NumPy, SciPy, Pandas, h5py, PyYAML,
-  Matplotlib, Plotly, Streamlit, Jinja2, ReportLab, openpyxl, xlsxwriter.
+  Matplotlib, Plotly, Streamlit, Jinja2, ReportLab, openpyxl, xlsxwriter,
+  requests.
 * MATLAB R2021b+ for the MATLAB part (not required for the Python toolkit).
-* No GPU, deep learning or external AI APIs are used.
+* No GPU or deep learning is used. One **optional** external AI API (DeepSeek)
+  powers the dashboard's "AI 解读本页" narration; it is never part of a numerical
+  analysis and is disabled unless a key is configured — see
+  [`.env.example`](.env.example).
 
 ## Configuration
 
@@ -229,6 +264,9 @@ Override with `acb --config my.yaml …` or `ACOUSTICBENCH_CONFIG=my.yaml`.
 * The dataset is identified by SHA-256 and full provenance metadata in the audit.
 * The 1000-case synthetic manifest is committed under
   `results/synthetic/manifest.{csv,json}`.
+* The optional AI narration is **not** part of any result: it is a runtime
+  interpretation with no seed, no artefact and no influence on experiments,
+  statistics or reports.
 
 ## Tests and CI
 
@@ -238,21 +276,37 @@ PYTHONPATH=src .venv/bin/python -m pytest tests -q --cov=acousticbench --cov-rep
 ```
 
 The suite includes unit tests (config, I/O, data validity, measurements,
-statistics, DSP, virtual HA, synthetic cases, experiments, validation), integration
-tests and real-data regression tests. CI runs the data-free subset on Python
-3.10–3.12; a manual workflow downloads the CC BY 4.0 dataset and runs all
-experiments.
+statistics, DSP, virtual HA, synthetic cases, experiments, validation, the
+i18n layer and the DeepSeek client), integration tests (analysis pipeline,
+report artefacts and a headless `AppTest` render of every dashboard page) and
+real-data regression tests. Two extra dashboard checks are part of CI:
+
+```bash
+python scripts/check_i18n.py --strict       # every t("...") string is translated
+python scripts/smoke_dashboard.py --language both   # 9 pages × zh/en, headless
+```
+
+CI runs the data-free subset on Python 3.10–3.12; a manual workflow downloads
+the CC BY 4.0 dataset and runs all experiments.
 
 ## MATLAB
 
 The `matlab/` directory contains an independent BSD-style MATLAB implementation
 (namespace `+acousticbench`), a programmatic `uifigure` GUI and
-`matlab.unittest` tests. **It has not been executed in this environment**
-because MATLAB is not installed; this is documented explicitly in
-[docs/matlab_status.md](docs/matlab_status.md). `matlab/run_cross_language_export.m`
-implements the E15 contract (`results/validation/matlab_inputs.mat` →
-`results/validation/matlab_reference.csv`) so the comparison can be run by
-anyone with MATLAB.
+`matlab.unittest` tests. It was executed with
+`/Applications/MATLAB_R2026b.app/bin/matlab`: all 71 tests passed in a Desktop
+session, including the four GUI tests. The real E15 export generated
+`results/validation/matlab_reference.csv`, and all 163 comparable rows passed
+the documented tolerances. Exact commands, logs, numerical differences and
+remaining GUI/hardware limitations are in
+[docs/matlab_status.md](docs/matlab_status.md).
+
+```bash
+/Applications/MATLAB_R2026b.app/bin/matlab -batch \
+  "addpath(genpath('matlab')); run_all_tests"
+PYTHONPATH=src .venv/bin/python -m acousticbench.cli validate \
+  --output results/validation --json
+```
 
 ## Documentation
 

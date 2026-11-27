@@ -58,10 +58,13 @@ end
 if isempty(sos)
     if strcmp(method, 'filter')
         filtered = filter(b, a, signal);
+        filtered = g * filtered;
     else
         filtered = zeroPhaseTransferFunction(b, a, signal);
+        % Forward-backward filtering applies the complete transfer function
+        % twice.  A separate overall gain therefore contributes g^2.
+        filtered = (g ^ 2) * filtered;
     end
-    filtered = g * filtered;
 else
     if strcmp(method, 'filter')
         filtered = sosFilter(sos, g, signal);
@@ -70,7 +73,9 @@ else
         for k = 1:size(sos, 1)
             filtered = zeroPhaseTransferFunction(sos(k, 1:3), sos(k, 4:6), filtered);
         end
-        filtered = g * filtered;
+        % Each SOS is applied forward and backward, so the cascade's
+        % separate normalisation gain must also be applied in both passes.
+        filtered = (g ^ 2) * filtered;
     end
 end
 y = reshape(filtered, originalShape);

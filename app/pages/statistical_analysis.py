@@ -24,8 +24,9 @@ import streamlit as st
 from acousticbench.measurements.ptpe import ptpe_hha_db
 from acousticbench.measurements.transfer import hha_db_spl
 from acousticbench.types import Condition, Probe
-from app.components import plotting, theme, ui
+from app.components import ai_analysis as ai, plotting, theme, ui
 from app.components.data import get_config
+from app.i18n import t
 
 TITLE = "Statistical Analysis"
 SUBTITLE = (
@@ -163,7 +164,11 @@ def _one_sample_test(
     data = np.asarray(values[finite], dtype=float)
     zeros = np.zeros_like(data)
     if data.size < 3:
-        return {"error": f"only {data.size} complete subject(s); at least 3 are required"}
+        return {
+            "error": t(
+                "only {n} complete subject(s); at least 3 are required", n=data.size
+            )
+        }
     if _HAS_STATS:
         if method == "t":
             result = paired_t_test(data, zeros, confidence=confidence)
@@ -233,7 +238,11 @@ def _paired_test(
     finite = np.isfinite(a) & np.isfinite(b)
     first, second = np.asarray(a[finite], dtype=float), np.asarray(b[finite], dtype=float)
     if first.size < 3:
-        return {"error": f"only {first.size} complete subject pair(s); at least 3 are required"}
+        return {
+            "error": t(
+                "only {n} complete subject pair(s); at least 3 are required", n=first.size
+            )
+        }
     differences = first - second
     if _HAS_STATS:
         if method == "t":
@@ -311,18 +320,18 @@ def render() -> None:
         return
     config = get_config()
 
-    st.sidebar.markdown("### Inference settings")
+    st.sidebar.markdown(f"### {t('Inference settings')}")
     default_resamples = int(config.analysis.bootstrap.n_resamples)
     resample_options = sorted({1000, 2000, 5000, 10000, 20000, default_resamples})
     n_resamples = st.sidebar.selectbox(
-        "Bootstrap resamples",
+        t("Bootstrap resamples"),
         options=resample_options,
         index=resample_options.index(default_resamples),
         key="sa_resamples",
-        help="Percentile bootstrap over subjects (the independent unit).",
+        help=t("Percentile bootstrap over subjects (the independent unit)."),
     )
     seed = st.sidebar.number_input(
-        "Bootstrap seed",
+        t("Bootstrap seed"),
         min_value=0,
         max_value=2**31 - 1,
         value=int(config.analysis.bootstrap.seed),
@@ -330,27 +339,34 @@ def render() -> None:
         key="sa_seed",
     )
     confidence = st.sidebar.selectbox(
-        "Confidence level",
+        t("Confidence level"),
         options=[0.90, 0.95, 0.99],
         index=1,
         format_func=lambda value: f"{value:.0%}",
         key="sa_confidence",
     )
+    test_labels = {"t": "Paired t-test", "wilcoxon": "Wilcoxon signed-rank"}
     test_method = st.sidebar.radio(
-        "Test",
+        t("Test"),
         options=["t", "wilcoxon"],
         index=0,
-        format_func=lambda value: "Paired t-test" if value == "t" else "Wilcoxon signed-rank",
+        format_func=lambda value: t(test_labels[value]),
         key="sa_test",
     )
+    correction_labels = {
+        "holm": "Holm",
+        "benjamini-hochberg": "Benjamini\u2013Hochberg",
+        "none": "None",
+    }
     correction_method = st.sidebar.selectbox(
-        "Multiple-comparison correction",
+        t("Multiple-comparison correction"),
         options=["holm", "benjamini-hochberg", "none"],
         index=0,
+        format_func=lambda value: t(correction_labels[value]),
         key="sa_correction",
     )
     alpha = st.sidebar.number_input(
-        "Significance level (alpha)",
+        t("Significance level (alpha)"),
         min_value=0.001,
         max_value=0.2,
         value=float(config.analysis.alpha),
@@ -360,21 +376,31 @@ def render() -> None:
     )
     earmold_families = ["closed_earmold", "vented_earmold", "nugget_earmold", "silicone_earmold"]
     selected_families = st.sidebar.multiselect(
-        "Delta-Hha families",
+        t("Delta-Hha families"),
         options=earmold_families,
         default=earmold_families,
         format_func=lambda family: plotting.family_label(family),
         key="sa_families",
-        help="The probe-tube presence effect on Hha is defined for earmold couplings only.",
+        help=t("The probe-tube presence effect on Hha is defined for earmold couplings only."),
     )
 
     if not _HAS_STATS:
         theme.warning_panel(
-            "The <code>acousticbench.stats</code> module could not be imported "
-            f"({_BACKEND_ERROR}); this page uses an explicitly labelled scipy fallback "
-            "implementing the same paired t-test / Wilcoxon / percentile-bootstrap / Holm logic.",
+            t(
+                "The <code>acousticbench.stats</code> module could not be imported "
+                "({error}); this page uses an explicitly labelled scipy fallback implementing "
+                "the same paired t-test / Wilcoxon / percentile-bootstrap / Holm logic.",
+                error=_BACKEND_ERROR,
+            ),
             title="Statistics backend fallback",
         )
+
+    comparison_labels = {
+        "Delta Hha at 100 Hz vs 0": t("Delta Hha at 100 Hz vs 0"),
+        "Closed earmold vs open dome Hha at 1 kHz": t(
+            "Closed earmold vs open dome Hha at 1 kHz"
+        ),
+    }
 
     # ------------------------------------------------------------------
     # Comparison 1: Delta Hha at 100 Hz versus zero, per earmold family
@@ -411,7 +437,10 @@ def render() -> None:
             )
     else:
         theme.warning_panel(
-            f"The Delta-Hha comparison could not be computed: {delta_error}",
+            t(
+                "The Delta-Hha comparison could not be computed: {error}",
+                error=delta_error,
+            ),
             title="Comparison unavailable",
         )
 
@@ -440,7 +469,10 @@ def render() -> None:
             rows.append(
                 {
                     "Comparison": "Closed earmold vs open dome Hha at 1 kHz",
-                    "Group": "Closed Earmold \u2212 Open Dome",
+                    "Group": (
+                        f"{plotting.family_label('closed_earmold')} \u2212 "
+                        f"{plotting.family_label('open_dome')}"
+                    ),
                     "Family": "closed_vs_open",
                     **result,
                 }
@@ -455,7 +487,10 @@ def render() -> None:
             )
     else:
         theme.warning_panel(
-            f"The closed-vs-open comparison could not be computed: {hha_error}",
+            t(
+                "The closed-vs-open comparison could not be computed: {error}",
+                error=hha_error,
+            ),
             title="Comparison unavailable",
         )
 
@@ -479,22 +514,37 @@ def render() -> None:
             row["p_adjusted"] = float(adjusted_value)
     for row in rows:
         if "error" in row:
-            st.warning(f"{row['Comparison']} ({row['Group']}): {row['error']}")
+            st.warning(
+                f"{comparison_labels[row['Comparison']]} ({row['Group']}): {row['error']}"
+            )
 
     theme.metric_cards(
         [
             ("Comparisons computed", str(len(valid_rows)), None),
-            ("Bootstrap resamples", f"{int(n_resamples):,}", f"Seed {int(seed)}."),
-            ("Correction", correction_method, f"Alpha {alpha:g}."),
+            (
+                "Bootstrap resamples",
+                f"{int(n_resamples):,}",
+                t("Seed {seed}.", seed=int(seed)),
+            ),
+            (
+                "Correction",
+                t(correction_labels[correction_method]),
+                t("Alpha {alpha:g}.", alpha=alpha),
+            ),
             (
                 "Significant (corrected)",
                 str(sum(1 for row in valid_rows if row.get("p_adjusted", 1.0) < alpha)),
                 "Comparisons below the significance level after correction.",
             ),
-            ("Backend", _BACKEND, "Statistics implementation used for this analysis."),
+            (
+                "Backend",
+                _BACKEND,
+                "Statistics implementation used for this analysis.",
+            ),
         ]
     )
 
+    table = pd.DataFrame()
     if not valid_rows:
         theme.warning_panel(
             "No comparison could be computed with the current data and settings.",
@@ -504,7 +554,7 @@ def render() -> None:
         table = pd.DataFrame(
             [
                 {
-                    "Comparison": row["Comparison"],
+                    "Comparison": comparison_labels[row["Comparison"]],
                     "Group": row["Group"],
                     "n": row.get("n", "\u2014"),
                     "Estimate [dB]": row.get("estimate"),
@@ -523,7 +573,7 @@ def render() -> None:
         forest = pd.DataFrame(
             [
                 {
-                    "label": f"{row['Comparison']}\n{row['Group']}",
+                    "label": f"{comparison_labels[row['Comparison']]}\n{row['Group']}",
                     "estimate": row.get("estimate"),
                     "ci_low": row.get("ci_low"),
                     "ci_high": row.get("ci_high"),
@@ -583,25 +633,52 @@ def render() -> None:
         figure.add_vline(x=0.0, line_dash="dash", line_color="#5b6770")
         figure.update_layout(
             template=plotting.PLOTLY_TEMPLATE,
-            title="Subject-level effect estimates with bootstrap CI",
-            xaxis_title="Difference [dB]",
+            title=t("Subject-level effect estimates with bootstrap CI"),
+            xaxis_title=t("Difference [dB]"),
             height=420,
             showlegend=True,
         )
         st.plotly_chart(figure, width="stretch")
 
-        with st.expander("Subject-level data used in the comparisons", expanded=False):
+        with st.expander(t("Subject-level data used in the comparisons"), expanded=False):
             for name, frame in raw_tables.items():
                 st.markdown(f"`{name}`")
                 st.dataframe(frame, width="stretch", hide_index=True)
-                ui.download_frame(frame, f"{name}.csv", f"Download {name} (CSV)")
+                ui.download_frame(frame, f"{name}.csv", t("Download {name} (CSV)", name=name))
 
-    with st.expander("Analysis settings used", expanded=False):
+    with st.expander(t("Analysis settings used"), expanded=False):
         st.json(configured)
 
     theme.footnote(
-        "Subject is the independent statistical unit: the three reinsertions are averaged within "
-        "subject before any inference. Wilcoxon p values are exact/asymptotic as implemented by "
-        "SciPy; bootstrap intervals are percentile intervals over resampled subjects. "
-        f"Backend: {_BACKEND}."
+        t(
+            "Subject is the independent statistical unit: the three reinsertions are averaged "
+            "within subject before any inference. Wilcoxon p values are exact/asymptotic as "
+            "implemented by SciPy; bootstrap intervals are percentile intervals over resampled "
+            "subjects. Backend: {backend}.",
+            backend=_BACKEND,
+        )
+    )
+
+    ai.render_ai_analysis(
+        "statistical_analysis",
+        context={
+            "filters": {
+                "n_resamples": int(n_resamples),
+                "seed": int(seed),
+                "confidence": float(confidence),
+                "test": configured["test"],
+                "correction": correction_method,
+                "alpha": float(alpha),
+                "families": selected_families,
+            },
+            "metrics": {
+                "comparisons_computed": len(valid_rows),
+                "significant_corrected": sum(
+                    1 for row in valid_rows if row.get("p_adjusted", 1.0) < alpha
+                ),
+                "backend": _BACKEND,
+            },
+            "tables": {"comparison_results": table},
+        },
+        title=TITLE,
     )

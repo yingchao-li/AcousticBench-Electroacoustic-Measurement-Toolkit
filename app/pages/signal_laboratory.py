@@ -22,6 +22,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from app.components import plotting, theme, ui
+from app.i18n import t
 
 TITLE = "Signal Laboratory"
 SUBTITLE = (
@@ -30,6 +31,23 @@ SUBTITLE = (
 )
 
 _MAX_PLOT_POINTS = 4000
+
+#: Display labels for the signal-type options.  The option values stay English because they
+#: drive the processing branch.
+_SIGNAL_TYPE_LABELS = {
+    "Tone": "Tone",
+    "Logarithmic sweep": "Logarithmic sweep",
+    "White noise": "White noise",
+    "Pink noise": "Pink noise",
+}
+
+#: Display labels for the filter-kind options; the option values stay English.
+_FILTER_KIND_LABELS = {
+    "lowpass": "Low-pass",
+    "highpass": "High-pass",
+    "bandpass": "Band-pass",
+    "bandstop": "Band-stop",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -79,160 +97,199 @@ class LabSettings:
 
 def _sidebar_controls() -> LabSettings:
     """Render the sidebar controls and return the parsed settings."""
-    st.sidebar.markdown("### Signal")
+    st.sidebar.markdown(t("### Signal"))
     fs = st.sidebar.selectbox(
-        "Sampling rate [Hz]", options=[8000, 16000, 24000, 32000, 44100, 48000], index=5, key="lab_fs"
+        t("Sampling rate [Hz]"),
+        options=[8000, 16000, 24000, 32000, 44100, 48000],
+        index=5,
+        key="lab_fs",
     )
     duration_s = st.sidebar.slider(
-        "Duration [s]", min_value=0.25, max_value=4.0, value=2.0, step=0.25, key="lab_duration"
+        t("Duration [s]"), min_value=0.25, max_value=4.0, value=2.0, step=0.25, key="lab_duration"
     )
     signal_type = st.sidebar.radio(
-        "Signal type",
-        options=["Tone", "Logarithmic sweep", "White noise", "Pink noise"],
+        t("Signal type"),
+        options=list(_SIGNAL_TYPE_LABELS),
         index=0,
         key="lab_signal",
+        format_func=lambda value: t(_SIGNAL_TYPE_LABELS[value]),
     )
     tone_hz = st.sidebar.number_input(
-        "Tone frequency [Hz]", min_value=20.0, max_value=min(20000.0, fs / 2 - 100), value=1000.0,
-        step=50.0, key="lab_tone_hz",
+        t("Tone frequency [Hz]"), min_value=20.0, max_value=min(20000.0, fs / 2 - 100),
+        value=1000.0, step=50.0, key="lab_tone_hz",
     )
     sweep_start_hz = st.sidebar.number_input(
-        "Sweep start [Hz]", min_value=20.0, max_value=fs / 2 - 100, value=100.0, step=10.0,
+        t("Sweep start [Hz]"), min_value=20.0, max_value=fs / 2 - 100, value=100.0, step=10.0,
         key="lab_sweep_start",
     )
     sweep_end_hz = st.sidebar.number_input(
-        "Sweep end [Hz]", min_value=40.0, max_value=fs / 2 - 100, value=min(10000.0, fs / 2 - 100),
-        step=100.0, key="lab_sweep_end",
+        t("Sweep end [Hz]"), min_value=40.0, max_value=fs / 2 - 100,
+        value=min(10000.0, fs / 2 - 100), step=100.0, key="lab_sweep_end",
     )
     level_dbfs = st.sidebar.slider(
-        "Signal level [dBFS RMS]", min_value=-60.0, max_value=-3.0, value=-20.0, step=1.0,
+        t("Signal level [dBFS RMS]"), min_value=-60.0, max_value=-3.0, value=-20.0, step=1.0,
         key="lab_level",
     )
-    add_awgn_flag = st.sidebar.checkbox("Add white Gaussian noise", value=False, key="lab_awgn")
+    add_awgn_flag = st.sidebar.checkbox(t("Add white Gaussian noise"), value=False, key="lab_awgn")
     snr_db = st.sidebar.slider(
-        "Configured SNR [dB]", min_value=-10.0, max_value=60.0, value=20.0, step=1.0, key="lab_snr"
+        t("Configured SNR [dB]"), min_value=-10.0, max_value=60.0, value=20.0, step=1.0,
+        key="lab_snr",
     )
     seed = int(
         st.sidebar.number_input(
-            "Noise seed", min_value=0, max_value=2**31 - 1, value=0, step=1, key="lab_seed"
+            t("Noise seed"), min_value=0, max_value=2**31 - 1, value=0, step=1, key="lab_seed"
         )
     )
 
-    st.sidebar.markdown("### Filter")
-    filter_enabled = st.sidebar.checkbox("Enable filter", value=False, key="lab_filter_on")
+    st.sidebar.markdown(t("### Filter"))
+    filter_enabled = st.sidebar.checkbox(t("Enable filter"), value=False, key="lab_filter_on")
     filter_design = st.sidebar.radio(
-        "Design", options=["FIR (window method)", "IIR (Butterworth)"], index=0, key="lab_filter_design"
+        t("Design"),
+        options=["FIR (window method)", "IIR (Butterworth)"],
+        index=0,
+        key="lab_filter_design",
+        format_func=lambda value: t(value),
     )
     filter_kind = st.sidebar.selectbox(
-        "Filter type", options=["lowpass", "highpass", "bandpass", "bandstop"], index=0,
+        t("Filter type"),
+        options=list(_FILTER_KIND_LABELS),
+        index=0,
         key="lab_filter_kind",
+        format_func=lambda value: t(_FILTER_KIND_LABELS[value]),
     )
     nyquist = fs / 2
     cutoff_low = st.sidebar.number_input(
-        "Lower / single cutoff [Hz]", min_value=20.0, max_value=nyquist - 20, value=min(1000.0, nyquist / 4),
-        step=50.0, key="lab_cutoff_low",
+        t("Lower / single cutoff [Hz]"), min_value=20.0, max_value=nyquist - 20,
+        value=min(1000.0, nyquist / 4), step=50.0, key="lab_cutoff_low",
     )
     cutoff_high = st.sidebar.number_input(
-        "Upper cutoff (band filters) [Hz]", min_value=40.0, max_value=nyquist - 10,
+        t("Upper cutoff (band filters) [Hz]"), min_value=40.0, max_value=nyquist - 10,
         value=min(4000.0, nyquist / 2), step=100.0, key="lab_cutoff_high",
     )
     fir_numtaps = int(
-        st.sidebar.slider("FIR taps", min_value=15, max_value=501, value=101, step=2, key="lab_fir_taps")
+        st.sidebar.slider(
+            t("FIR taps"), min_value=15, max_value=501, value=101, step=2, key="lab_fir_taps"
+        )
     )
     fir_window = st.sidebar.selectbox(
-        "FIR window", options=["hamming", "hann", "blackman", "kaiser"], index=0, key="lab_fir_window"
+        t("FIR window"),
+        options=["hamming", "hann", "blackman", "kaiser"],
+        index=0,
+        key="lab_fir_window",
     )
     iir_order = int(
-        st.sidebar.slider("IIR order", min_value=1, max_value=8, value=4, key="lab_iir_order")
+        st.sidebar.slider(t("IIR order"), min_value=1, max_value=8, value=4, key="lab_iir_order")
     )
     zero_phase = st.sidebar.checkbox(
-        "Zero-phase filtering", value=False, key="lab_zero_phase",
-        help="Doubles the magnitude response in dB (standard filtfilt semantics).",
+        t("Zero-phase filtering"), value=False, key="lab_zero_phase",
+        help=t("Doubles the magnitude response in dB (standard filtfilt semantics)."),
     )
 
-    st.sidebar.markdown("### Virtual hearing aid")
-    ha_enabled = st.sidebar.checkbox("Enable virtual hearing aid", value=True, key="lab_ha_on")
+    st.sidebar.markdown(t("### Virtual hearing aid"))
+    ha_enabled = st.sidebar.checkbox(t("Enable virtual hearing aid"), value=True, key="lab_ha_on")
     ha_input_gain_db = st.sidebar.slider(
-        "Input gain [dB]", min_value=-20.0, max_value=30.0, value=6.0, step=1.0, key="lab_ha_gain"
+        t("Input gain [dB]"), min_value=-20.0, max_value=30.0, value=6.0, step=1.0,
+        key="lab_ha_gain",
     )
     crossover_hz = st.sidebar.selectbox(
-        "Crossover [Hz]", options=[500.0, 750.0, 1000.0, 1500.0, 2000.0, 3000.0],
-        index=3, key="lab_crossover",
+        t("Crossover [Hz]"),
+        options=[500.0, 750.0, 1000.0, 1500.0, 2000.0, 3000.0],
+        index=3,
+        key="lab_crossover",
     )
-    st.sidebar.caption("Low band compressor")
+    st.sidebar.caption(t("Low band compressor"))
     low_threshold_dbfs = st.sidebar.slider(
-        "Low threshold [dBFS]", min_value=-60.0, max_value=-10.0, value=-35.0, step=1.0, key="lab_low_thr"
+        t("Low threshold [dBFS]"), min_value=-60.0, max_value=-10.0, value=-35.0, step=1.0,
+        key="lab_low_thr",
     )
     low_ratio = st.sidebar.slider(
-        "Low ratio", min_value=1.0, max_value=6.0, value=3.0, step=0.25, key="lab_low_ratio"
+        t("Low ratio"), min_value=1.0, max_value=6.0, value=3.0, step=0.25, key="lab_low_ratio"
     )
-    st.sidebar.caption("High band compressor")
+    st.sidebar.caption(t("High band compressor"))
     high_threshold_dbfs = st.sidebar.slider(
-        "High threshold [dBFS]", min_value=-60.0, max_value=-10.0, value=-30.0, step=1.0, key="lab_high_thr"
+        t("High threshold [dBFS]"), min_value=-60.0, max_value=-10.0, value=-30.0, step=1.0,
+        key="lab_high_thr",
     )
     high_ratio = st.sidebar.slider(
-        "High ratio", min_value=1.0, max_value=6.0, value=2.0, step=0.25, key="lab_high_ratio"
+        t("High ratio"), min_value=1.0, max_value=6.0, value=2.0, step=0.25, key="lab_high_ratio"
     )
-    st.sidebar.caption("Dynamics")
+    st.sidebar.caption(t("Dynamics"))
     attack_ms = st.sidebar.slider(
-        "Attack [ms]", min_value=1.0, max_value=50.0, value=5.0, step=1.0, key="lab_attack"
+        t("Attack [ms]"), min_value=1.0, max_value=50.0, value=5.0, step=1.0, key="lab_attack"
     )
     release_ms = st.sidebar.slider(
-        "Release [ms]", min_value=10.0, max_value=300.0, value=50.0, step=10.0, key="lab_release"
+        t("Release [ms]"), min_value=10.0, max_value=300.0, value=50.0, step=10.0,
+        key="lab_release",
     )
     makeup_db = st.sidebar.slider(
-        "Make-up gain [dB]", min_value=-12.0, max_value=12.0, value=0.0, step=0.5, key="lab_makeup"
+        t("Make-up gain [dB]"), min_value=-12.0, max_value=12.0, value=0.0, step=0.5,
+        key="lab_makeup",
     )
-    limiter_enabled = st.sidebar.checkbox("Output limiter", value=True, key="lab_limiter")
+    limiter_enabled = st.sidebar.checkbox(t("Output limiter"), value=True, key="lab_limiter")
     limiter_dbfs = st.sidebar.slider(
-        "Limiter level [dBFS]", min_value=-20.0, max_value=0.0, value=-1.0, step=1.0, key="lab_limiter_level"
+        t("Limiter level [dBFS]"), min_value=-20.0, max_value=0.0, value=-1.0, step=1.0,
+        key="lab_limiter_level",
     )
-    ha_noise_enabled = st.sidebar.checkbox("Add device sensor noise", value=False, key="lab_ha_noise")
+    ha_noise_enabled = st.sidebar.checkbox(
+        t("Add device sensor noise"), value=False, key="lab_ha_noise"
+    )
     ha_noise_dbfs = st.sidebar.slider(
-        "Sensor noise level [dBFS]", min_value=-110.0, max_value=-40.0, value=-80.0, step=5.0,
+        t("Sensor noise level [dBFS]"), min_value=-110.0, max_value=-40.0, value=-80.0, step=5.0,
         key="lab_ha_noise_level",
     )
     ha_noise_color = st.sidebar.selectbox(
-        "Sensor noise colour", options=["white", "pink"], index=0, key="lab_ha_noise_color"
+        t("Sensor noise colour"), options=["white", "pink"], index=0, key="lab_ha_noise_color"
     )
 
-    st.sidebar.markdown("### Fault injection")
-    fault_options = ["none", "clipping", "dropout", "dc_offset", "gain_error", "harmonic_distortion", "latency"]
+    st.sidebar.markdown(t("### Fault injection"))
+    fault_options = [
+        "none",
+        "clipping",
+        "dropout",
+        "dc_offset",
+        "gain_error",
+        "harmonic_distortion",
+        "latency",
+    ]
     fault_type = st.sidebar.selectbox(
-        "Fault type", options=fault_options, index=0, key="lab_fault_type",
-        help="Faults are applied after the compressor, exactly as in the validation experiments.",
+        t("Fault type"), options=fault_options, index=0, key="lab_fault_type",
+        help=t("Faults are applied after the compressor, exactly as in the validation experiments."),
     )
     fault_params: dict[str, Any] = {}
     if fault_type == "clipping":
         fault_params["clip_level_dbfs"] = st.sidebar.slider(
-            "Clip level [dBFS]", min_value=-30.0, max_value=0.0, value=-6.0, step=1.0, key="lab_clip_level"
+            t("Clip level [dBFS]"), min_value=-30.0, max_value=0.0, value=-6.0, step=1.0,
+            key="lab_clip_level",
         )
     elif fault_type == "dropout":
         fault_params["start_s"] = st.sidebar.number_input(
-            "Dropout start [s]", min_value=0.0, max_value=max(0.0, duration_s - 0.05),
+            t("Dropout start [s]"), min_value=0.0, max_value=max(0.0, duration_s - 0.05),
             value=min(0.5, duration_s / 2), step=0.05, key="lab_dropout_start",
         )
         fault_params["stop_s"] = st.sidebar.number_input(
-            "Dropout stop [s]", min_value=0.05, max_value=duration_s,
+            t("Dropout stop [s]"), min_value=0.05, max_value=duration_s,
             value=min(1.0, duration_s), step=0.05, key="lab_dropout_stop",
         )
     elif fault_type == "dc_offset":
         fault_params["offset"] = st.sidebar.number_input(
-            "DC offset (linear)", min_value=0.0, max_value=0.5, value=0.05, step=0.01, key="lab_dc_offset"
+            t("DC offset (linear)"), min_value=0.0, max_value=0.5, value=0.05, step=0.01,
+            key="lab_dc_offset",
         )
     elif fault_type == "gain_error":
         fault_params["gain_db"] = st.sidebar.slider(
-            "Gain error [dB]", min_value=-20.0, max_value=20.0, value=6.0, step=1.0, key="lab_gain_error"
+            t("Gain error [dB]"), min_value=-20.0, max_value=20.0, value=6.0, step=1.0,
+            key="lab_gain_error",
         )
     elif fault_type == "harmonic_distortion":
         fault_params["percentage"] = st.sidebar.slider(
-            "Harmonic distortion [%]", min_value=0.1, max_value=10.0, value=2.0, step=0.1,
+            t("Harmonic distortion [%]"), min_value=0.1, max_value=10.0, value=2.0, step=0.1,
             key="lab_hd_percent",
         )
         fault_params["tone_hz"] = float(tone_hz)
     elif fault_type == "latency":
         fault_params["delay_ms"] = st.sidebar.slider(
-            "Latency [ms]", min_value=0.1, max_value=20.0, value=5.0, step=0.5, key="lab_latency"
+            t("Latency [ms]"), min_value=0.1, max_value=20.0, value=5.0, step=0.5,
+            key="lab_latency",
         )
 
     return LabSettings(
@@ -391,8 +448,10 @@ def _process(settings: LabSettings, modules: dict[str, Any]) -> LabResult | None
             fault_result = ha_result.fault_results[-1]
         if settings.fault_type != "none":
             notes.append(
-                "The fault chain is applied after compression; the reported fault parameters are "
-                "the true values used by the generator."
+                t(
+                    "The fault chain is applied after compression; the reported fault parameters "
+                    "are the true values used by the generator."
+                )
             )
     elif settings.fault_type != "none" and ha_module is not None:
         fault_result = ha_module.inject_fault(stage, fs, settings.fault_type, **settings.fault_params)
@@ -400,9 +459,13 @@ def _process(settings: LabSettings, modules: dict[str, Any]) -> LabResult | None
     else:
         y = stage
         if settings.fault_type != "none":
-            notes.append("Enable the virtual hearing aid or the DSP fault module to inject a fault.")
+            notes.append(
+                t("Enable the virtual hearing aid or the DSP fault module to inject a fault.")
+            )
         if settings.ha_enabled and ha_module is None:
-            notes.append("Virtual hearing aid requested but the module is unavailable.")
+            notes.append(
+                t("Virtual hearing aid requested but the module is unavailable.")
+            )
 
     time_s = np.arange(x.size, dtype=np.float64) / fs
 
@@ -473,88 +536,99 @@ def _ground_truth_table(settings: LabSettings, result: LabResult) -> pd.DataFram
     is_tone = settings.signal_type == "Tone"
     metrics = result.metrics
     if "gain_db" in metrics:
+        if settings.ha_enabled:
+            gain_truth = t(
+                "{gain:+.1f} dB input gain; compressor active (level dependent)",
+                gain=settings.ha_input_gain_db,
+            )
+        else:
+            gain_truth = t("{gain:+.1f} dB input gain", gain=settings.ha_input_gain_db)
         rows.append(
             {
-                "Quantity": "Gain",
-                "Measured/estimated": f"{metrics['gain_db']:.2f} dB",
-                "Known ground truth": (
-                    f"{settings.ha_input_gain_db:+.1f} dB input gain"
-                    + ("; compressor active (level dependent)" if settings.ha_enabled else "")
-                ),
-                "Method": metrics.get("gain_method", "\u2014"),
+                t("Quantity"): t("Gain"),
+                t("Measured/estimated"): f"{metrics['gain_db']:.2f} dB",
+                t("Known ground truth"): gain_truth,
+                t("Method"): metrics.get("gain_method", "\u2014"),
             }
         )
     if is_tone and settings.add_awgn and "snr_db" in metrics:
         rows.append(
             {
-                "Quantity": "SNR",
-                "Measured/estimated": f"{metrics['snr_db']:.2f} dB",
-                "Known ground truth": f"{settings.snr_db:.1f} dB configured",
-                "Method": metrics.get("snr_method", "\u2014"),
+                t("Quantity"): t("SNR"),
+                t("Measured/estimated"): f"{metrics['snr_db']:.2f} dB",
+                t("Known ground truth"): t("{snr:.1f} dB configured", snr=settings.snr_db),
+                t("Method"): metrics.get("snr_method", "\u2014"),
             }
         )
     if is_tone and "thd_percent" in metrics:
-        configured_thd = (
-            f"{settings.fault_params.get('percentage', 0.0):.2f} % injected"
-            if settings.fault_type == "harmonic_distortion"
-            else "clean tone (no harmonic fault injected)"
-        )
+        if settings.fault_type == "harmonic_distortion":
+            thd_truth = t(
+                "{percentage:.2f} % injected",
+                percentage=settings.fault_params.get("percentage", 0.0),
+            )
+        else:
+            thd_truth = t("clean tone (no harmonic fault injected)")
         rows.append(
             {
-                "Quantity": "THD",
-                "Measured/estimated": f"{metrics['thd_percent']:.3f} %",
-                "Known ground truth": configured_thd,
-                "Method": "harmonic projection",
+                t("Quantity"): t("THD"),
+                t("Measured/estimated"): f"{metrics['thd_percent']:.3f} %",
+                t("Known ground truth"): thd_truth,
+                t("Method"): t("harmonic projection"),
             }
         )
+        if settings.fault_type == "harmonic_distortion" and settings.add_awgn:
+            thdn_truth = t(
+                "{percentage:.2f} % + configured noise",
+                percentage=settings.fault_params.get("percentage", 0.0),
+            )
+        else:
+            thdn_truth = t("depends on noise/fault chain")
         rows.append(
             {
-                "Quantity": "THD+N",
-                "Measured/estimated": f"{metrics['thd_plus_n_percent']:.3f} %",
-                "Known ground truth": (
-                    f"{settings.fault_params.get('percentage', 0.0):.2f} % + configured noise"
-                    if settings.fault_type == "harmonic_distortion" and settings.add_awgn
-                    else "depends on noise/fault chain"
-                ),
-                "Method": "residual after fundamental removal",
+                t("Quantity"): t("THD+N"),
+                t("Measured/estimated"): f"{metrics['thd_plus_n_percent']:.3f} %",
+                t("Known ground truth"): thdn_truth,
+                t("Method"): t("residual after fundamental removal"),
             }
         )
     if result.fault_result is not None:
         rows.append(
             {
-                "Quantity": "Fault",
-                "Measured/estimated": result.fault_result.fault_type,
-                "Known ground truth": str(dict(result.fault_result.true_params)),
-                "Method": "true generator parameters",
+                t("Quantity"): t("Fault"),
+                t("Measured/estimated"): result.fault_result.fault_type,
+                t("Known ground truth"): str(dict(result.fault_result.true_params)),
+                t("Method"): t("true generator parameters"),
             }
         )
     return pd.DataFrame(rows)
 
 
 def _render_waveforms(result: LabResult) -> None:
-    series = {"Input (conditioned)": result.x_input, "Output (processed)": result.y}
+    series = {t("Input (conditioned)"): result.x_input, t("Output (processed)"): result.y}
     if result.noise is not None:
-        series["Injected noise"] = result.noise
+        series[t("Injected noise")] = result.noise
     figure = plotting.time_series_figure(result.time_s, series, title="Time waveform", height=360)
     st.plotly_chart(figure, width="stretch")
 
 
 def _render_spectrum(result: LabResult, fs: int) -> None:
-    spectra = ui.optional_import("acousticbench.dsp.spectra", feature="Spectral analysis")
+    spectra = ui.optional_import(
+        "acousticbench.dsp.spectra", feature=t("Spectral analysis")
+    )
     if spectra is None:
         return
     try:
         input_spectrum = spectra.fft_spectrum(result.x_input, fs)
         output_spectrum = spectra.fft_spectrum(result.y, fs)
     except Exception as exc:  # noqa: BLE001 - UI state
-        theme.error_panel(f"FFT analysis failed: {exc}")
+        theme.error_panel(t("FFT analysis failed: {error}", error=exc))
         return
     frequencies, input_db = _decimate(input_spectrum.frequencies_hz, input_spectrum.magnitude_db)
     _, output_db = _decimate(output_spectrum.frequencies_hz, output_spectrum.magnitude_db)
     mask = frequencies >= 20.0
     figure = plotting.spectrum_figure(
         frequencies[mask],
-        {"Input": input_db[mask], "Output": output_db[mask]},
+        {t("Input"): input_db[mask], t("Output"): output_db[mask]},
         title="One-sided FFT magnitude (Hann window)",
     )
     figure.update_yaxes(range=[-160, 20])
@@ -562,7 +636,9 @@ def _render_spectrum(result: LabResult, fs: int) -> None:
 
 
 def _render_spectrogram(result: LabResult, fs: int) -> None:
-    spectra = ui.optional_import("acousticbench.dsp.spectra", feature="Spectral analysis")
+    spectra = ui.optional_import(
+        "acousticbench.dsp.spectra", feature=t("Spectral analysis")
+    )
     if spectra is None:
         return
     n = result.y.size
@@ -571,26 +647,34 @@ def _render_spectrogram(result: LabResult, fs: int) -> None:
     try:
         stft_result = spectra.stft(result.y, fs, nperseg=nperseg, noverlap=noverlap)
     except Exception as exc:  # noqa: BLE001
-        theme.error_panel(f"STFT analysis failed: {exc}")
+        theme.error_panel(t("STFT analysis failed: {error}", error=exc))
         return
     figure = plotting.stft_figure(
         stft_result.frequencies_hz,
         stft_result.times_s,
         stft_result.magnitude_db,
-        title=f"STFT magnitude (nperseg={nperseg}, overlap {noverlap})",
+        title=t(
+            "STFT magnitude (nperseg={nperseg}, overlap {noverlap})",
+            nperseg=nperseg,
+            noverlap=noverlap,
+        ),
     )
     st.plotly_chart(figure, width="stretch")
-    st.caption("The logarithmic frequency axis is used for consistency with the other spectra.")
+    st.caption(
+        t("The logarithmic frequency axis is used for consistency with the other spectra.")
+    )
 
 
 def _render_psd(result: LabResult, fs: int) -> None:
-    spectra = ui.optional_import("acousticbench.dsp.spectra", feature="Spectral analysis")
+    spectra = ui.optional_import(
+        "acousticbench.dsp.spectra", feature=t("Spectral analysis")
+    )
     if spectra is None:
         return
     try:
         psd_result = spectra.welch_psd(result.y, fs, nperseg=min(4096, result.y.size))
     except Exception as exc:  # noqa: BLE001
-        theme.error_panel(f"Welch PSD analysis failed: {exc}")
+        theme.error_panel(t("Welch PSD analysis failed: {error}", error=exc))
         return
     with np.errstate(divide="ignore"):
         psd_db = 10.0 * np.log10(np.maximum(psd_result.psd, 1e-30))
@@ -598,8 +682,11 @@ def _render_psd(result: LabResult, fs: int) -> None:
     mask = frequencies >= 20.0
     figure = plotting.spectrum_figure(
         frequencies[mask],
-        {"Welch PSD": values[mask]},
-        title=f"Welch power spectral density (nperseg={psd_result.nperseg})",
+        {t("Welch PSD"): values[mask]},
+        title=t(
+            "Welch power spectral density (nperseg={nperseg})",
+            nperseg=psd_result.nperseg,
+        ),
         y_title="PSD [dB re 1/Hz]",
     )
     st.plotly_chart(figure, width="stretch")
@@ -610,7 +697,9 @@ def _render_filter_response(settings: LabSettings, result: LabResult) -> None:
     analytic = metrics.get("filter_response")
     estimated = metrics.get("system_response")
     if analytic is None and estimated is None:
-        st.info("Enable the filter and/or virtual hearing aid to inspect the system response.")
+        st.info(
+            t("Enable the filter and/or virtual hearing aid to inspect the system response.")
+        )
         return
     figure = go.Figure()
     if analytic is not None:
@@ -619,7 +708,7 @@ def _render_filter_response(settings: LabSettings, result: LabResult) -> None:
                 x=analytic.frequencies_hz,
                 y=analytic.magnitude_db,
                 mode="lines",
-                name="Designed filter response (analytic)",
+                name=t("Designed filter response (analytic)"),
                 line=dict(color=plotting.COLORWAY[0], width=1.8),
             )
         )
@@ -629,15 +718,15 @@ def _render_filter_response(settings: LabSettings, result: LabResult) -> None:
                 x=estimated.frequencies_hz,
                 y=estimated.magnitude_db,
                 mode="lines",
-                name="Estimated input\u2192output response (H1)",
+                name=t("Estimated input\u2192output response (H1)"),
                 line=dict(color=plotting.COLORWAY[1], width=1.8, dash="dash"),
             )
         )
-    figure.update_xaxes(type="log", title_text="Frequency [Hz]")
-    figure.update_yaxes(title_text="Magnitude [dB]")
+    figure.update_xaxes(type="log", title_text=t("Frequency [Hz]"))
+    figure.update_yaxes(title_text=t("Magnitude [dB]"))
     figure.update_layout(
         template=plotting.PLOTLY_TEMPLATE,
-        title="System frequency response",
+        title=t("System frequency response"),
         height=420,
     )
     st.plotly_chart(figure, width="stretch")
@@ -652,13 +741,19 @@ def _render_filter_response(settings: LabSettings, result: LabResult) -> None:
             if mask.any():
                 mae = float(np.mean(np.abs(analytic_db[mask] - estimated_db[mask])))
                 st.caption(
-                    f"Mean absolute error between designed and estimated response "
-                    f"(100\u20138000 Hz): {mae:.3f} dB."
+                    t(
+                        "Mean absolute error between designed and estimated response "
+                        "(100\u20138000 Hz): {mae:.3f} dB.",
+                        mae=mae,
+                    )
                 )
     if settings.ha_enabled:
         st.caption(
-            "The virtual hearing aid is a nonlinear, level-dependent system, so the estimated "
-            "response is not a single linear transfer function; it is shown for orientation only."
+            t(
+                "The virtual hearing aid is a nonlinear, level-dependent system, so the estimated "
+                "response is not a single linear transfer function; it is shown for orientation "
+                "only."
+            )
         )
 
 
@@ -669,25 +764,40 @@ def render() -> None:
     """Render the Signal Laboratory page."""
     theme.page_header(TITLE, SUBTITLE, eyebrow="Synthetic DSP workbench")
 
-    modules: dict[str, Any] = {"signals": ui.optional_import("acousticbench.dsp.signals", feature="Signal generation")}
+    modules: dict[str, Any] = {
+        "signals": ui.optional_import(
+            "acousticbench.dsp.signals", feature=t("Signal generation")
+        )
+    }
     if modules["signals"] is None:
         return
-    modules["spectra"] = ui.optional_import("acousticbench.dsp.spectra", feature="Spectral analysis")
-    modules["filters"] = ui.optional_import("acousticbench.dsp.filters", feature="Filter design")
-    modules["metrics"] = ui.optional_import("acousticbench.dsp.metrics", feature="Signal metrics")
-    modules["virtual_ha"] = ui.optional_import("acousticbench.virtual_ha", feature="Virtual hearing aid")
+    modules["spectra"] = ui.optional_import(
+        "acousticbench.dsp.spectra", feature=t("Spectral analysis")
+    )
+    modules["filters"] = ui.optional_import(
+        "acousticbench.dsp.filters", feature=t("Filter design")
+    )
+    modules["metrics"] = ui.optional_import(
+        "acousticbench.dsp.metrics", feature=t("Signal metrics")
+    )
+    modules["virtual_ha"] = ui.optional_import(
+        "acousticbench.virtual_ha", feature=t("Virtual hearing aid")
+    )
 
     settings = _sidebar_controls()
     if settings.sweep_end_hz <= settings.sweep_start_hz:
         theme.warning_panel(
-            "Sweep end frequency must exceed the start frequency; adjust the sidebar controls.",
+            t(
+                "Sweep end frequency must exceed the start frequency; adjust the sidebar "
+                "controls."
+            ),
             title="Invalid sweep configuration",
         )
         return
 
     result, error = ui.safe_call(_process, settings, modules)
     if error is not None or result is None:
-        theme.error_panel(f"Signal processing failed: {error}")
+        theme.error_panel(t("Signal processing failed: {error}", error=error))
         return
 
     input_rms = float(np.sqrt(np.mean(np.square(result.x_input))))
@@ -700,26 +810,40 @@ def render() -> None:
         ),
         (
             "SNR",
-            f"{result.metrics['snr_db']:.1f} dB" if "snr_db" in result.metrics else "n/a",
+            f"{result.metrics['snr_db']:.1f} dB" if "snr_db" in result.metrics else t("n/a"),
             "Requires a tone plus added noise.",
         ),
         (
             "THD",
-            f"{result.metrics['thd_percent']:.3f} %" if "thd_percent" in result.metrics else "n/a",
+            f"{result.metrics['thd_percent']:.3f} %"
+            if "thd_percent" in result.metrics
+            else t("n/a"),
             "Requires a tone signal.",
         ),
         (
             "THD+N",
-            f"{result.metrics['thd_plus_n_percent']:.3f} %" if "thd_plus_n_percent" in result.metrics else "n/a",
+            f"{result.metrics['thd_plus_n_percent']:.3f} %"
+            if "thd_plus_n_percent" in result.metrics
+            else t("n/a"),
             "Residual after removing the fundamental.",
         ),
-        ("Output RMS", f"{output_rms:.4f}", f"Input RMS {input_rms:.4f}"),
+        (
+            "Output RMS",
+            f"{output_rms:.4f}",
+            t("Input RMS {value:.4f}", value=input_rms),
+        ),
     ]
     theme.metric_cards(metric_cards)
     st.caption(
-        f"Sampling rate {settings.fs} Hz \u00b7 {result.x.size} samples \u00b7 "
-        f"{result.x.size / settings.fs:.2f} s \u00b7 signal {settings.signal_type.lower()} at "
-        f"{settings.level_dbfs:g} dBFS RMS."
+        t(
+            "Sampling rate {fs} Hz \u00b7 {samples} samples \u00b7 {duration:.2f} s \u00b7 "
+            "signal {signal} at {level:g} dBFS RMS.",
+            fs=settings.fs,
+            samples=result.x.size,
+            duration=result.x.size / settings.fs,
+            signal=t(_SIGNAL_TYPE_LABELS[settings.signal_type]).lower(),
+            level=settings.level_dbfs,
+        )
     )
 
     for note in result.notes:
@@ -727,15 +851,23 @@ def render() -> None:
 
     if result.ha_result is not None:
         st.caption(
-            "Virtual hearing aid active: "
-            f"input gain {settings.ha_input_gain_db:+.1f} dB, crossover {settings.crossover_hz:g} Hz, "
-            f"compressors {settings.low_ratio:g}:1 / {settings.high_ratio:g}:1, "
-            f"limiter {'on' if settings.limiter_enabled else 'off'}."
+            t(
+                "Virtual hearing aid active: input gain {gain:+.1f} dB, crossover "
+                "{crossover:g} Hz, compressors {low:g}:1 / {high:g}:1, limiter {limiter}.",
+                gain=settings.ha_input_gain_db,
+                crossover=settings.crossover_hz,
+                low=settings.low_ratio,
+                high=settings.high_ratio,
+                limiter=t("on") if settings.limiter_enabled else t("off"),
+            )
         )
     if result.fault_result is not None:
         theme.info_panel(
-            f"Fault injected: <strong>{result.fault_result.fault_type}</strong> \u2014 "
-            f"{result.fault_result.description}"
+            t(
+                "Fault injected: <strong>{fault}</strong> \u2014 {description}",
+                fault=result.fault_result.fault_type,
+                description=result.fault_result.description,
+            )
         )
 
     ground_truth = _ground_truth_table(settings, result)
@@ -745,12 +877,22 @@ def render() -> None:
         "from the measured signals with the acousticbench DSP metrics.",
     )
     if ground_truth.empty:
-        st.info("No metric is defined for the current signal configuration.")
+        st.info(t("No metric is defined for the current signal configuration."))
     else:
         st.dataframe(ground_truth, width="stretch", hide_index=True)
-        ui.download_frame(ground_truth, "signal_lab_metrics.csv", "Download metric table (CSV)")
+        ui.download_frame(
+            ground_truth, "signal_lab_metrics.csv", "Download metric table (CSV)"
+        )
 
-    tabs = st.tabs(["Waveforms", "FFT spectrum", "STFT spectrogram", "Welch PSD", "Filter response"])
+    tabs = st.tabs(
+        [
+            t("Waveforms"),
+            t("FFT spectrum"),
+            t("STFT spectrogram"),
+            t("Welch PSD"),
+            t("Filter response"),
+        ]
+    )
     with tabs[0]:
         _render_waveforms(result)
     with tabs[1]:
@@ -762,29 +904,80 @@ def render() -> None:
     with tabs[4]:
         _render_filter_response(settings, result)
 
-    with st.expander("Synthetic validation cases (reference preview)", expanded=False):
+    with st.expander(t("Synthetic validation cases (reference preview)"), expanded=False):
         from app.components.data import optional_module
 
         cases_module, cases_error = optional_module("acousticbench.synthetic.cases")
         if cases_module is None:
             theme.warning_panel(
-                f"Synthetic case generation is not available (<code>{cases_error}</code>). "
-                "Run the experiments/tests once the module is present.",
+                t(
+                    "Synthetic case generation is not available (<code>{error}</code>). "
+                    "Run the experiments/tests once the module is present.",
+                    error=cases_error,
+                ),
                 title="Module not yet available",
             )
         else:
             try:
                 cases = cases_module.build_cases(n_cases=8, seed=20260422)
-                st.dataframe(pd.DataFrame([case.to_dict() for case in cases]), width="stretch", hide_index=True)
+                st.dataframe(
+                    pd.DataFrame([case.to_dict() for case in cases]),
+                    width="stretch",
+                    hide_index=True,
+                )
                 st.caption(
-                    "Preview of the synthetic validation suite (E09\u2013E12). Full case generation "
-                    "and evaluation is performed by the experiment pipeline."
+                    t(
+                        "Preview of the synthetic validation suite (E09\u2013E12). Full case "
+                        "generation and evaluation is performed by the experiment pipeline."
+                    )
                 )
             except Exception as exc:  # noqa: BLE001 - preview only
-                theme.warning_panel(f"Synthetic cases could not be generated: {exc}")
+                theme.warning_panel(
+                    t("Synthetic cases could not be generated: {error}", error=exc)
+                )
 
     theme.footnote(
-        "All signals are deterministic given the seed. The page illustrates the DSP building "
-        "blocks; the acceptance targets of the synthetic benchmark are evaluated by experiments "
-        "E09\u2013E12 and summarised on the Validation page."
+        t(
+            "All signals are deterministic given the seed. The page illustrates the DSP building "
+            "blocks; the acceptance targets of the synthetic benchmark are evaluated by "
+            "experiments E09\u2013E12 and summarised on the Validation page."
+        )
+    )
+
+    from app.components import ai_analysis as ai
+
+    ai.render_ai_analysis(
+        "signal_laboratory",
+        context={
+            "controls": {
+                "signal_type": settings.signal_type,
+                "tone_hz": settings.tone_hz,
+                "sweep_start_hz": settings.sweep_start_hz,
+                "sweep_end_hz": settings.sweep_end_hz,
+                "level_dbfs": settings.level_dbfs,
+                "add_awgn": settings.add_awgn,
+                "snr_db": settings.snr_db,
+                "seed": settings.seed,
+                "filter_enabled": settings.filter_enabled,
+                "filter_design": settings.filter_design,
+                "filter_kind": settings.filter_kind,
+                "cutoff_low": settings.cutoff_low,
+                "cutoff_high": settings.cutoff_high,
+                "fir_numtaps": settings.fir_numtaps,
+                "iir_order": settings.iir_order,
+                "zero_phase": settings.zero_phase,
+                "virtual_ha_enabled": settings.ha_enabled,
+                "ha_input_gain_db": settings.ha_input_gain_db,
+                "crossover_hz": settings.crossover_hz,
+                "limiter_enabled": settings.limiter_enabled,
+                "fault_type": settings.fault_type,
+                "fault_params": settings.fault_params,
+            },
+            "metrics": result.metrics,
+            "tables": {
+                "ground_truth": ground_truth,
+                "signals": {"input": result.x_input, "output": result.y},
+            },
+        },
+        title=TITLE,
     )

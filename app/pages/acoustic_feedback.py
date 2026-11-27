@@ -11,13 +11,13 @@ import warnings
 
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from acousticbench.stats.bands import octave_bands
 from acousticbench.types import Condition, P_REF_PA
 from app.components import filters, plotting, theme, ui
 from app.components.data import get_dataset_state, result_for
+from app.i18n import t
 
 TITLE = "Acoustic Feedback"
 SUBTITLE = (
@@ -41,8 +41,9 @@ def _selection_frame(cube) -> pd.DataFrame:
                     "frequency_hz": frequencies[keep],
                     "device_code": device.code,
                     "family": device.family,
-                    "family_label": device.family_label,
-                    "condition": device.condition.label if device.condition else "\u2014",
+                    "family_label": t(device.family_label),
+                    "condition": device.condition.label if device.condition else "—",
+                    "condition_label": t(device.condition.label) if device.condition else "—",
                     "device": device.short_label,
                     "level_db": median[keep, device_index],
                 }
@@ -61,7 +62,10 @@ def _feedback_cube(dataset, conditions, families, subjects):
     )
     if error is not None or cube is None:
         return None, error
-    return cube.magnitude_db(reference=P_REF_PA, unit_label="dB SPL @ 11.2 mV", name="Feedback path"), None
+    return (
+        cube.magnitude_db(reference=P_REF_PA, unit_label="dB SPL @ 11.2 mV", name="Feedback path"),
+        None,
+    )
 
 
 def render() -> None:
@@ -71,29 +75,37 @@ def render() -> None:
     if dataset is None:
         return
 
-    st.sidebar.markdown("### Feedback filters")
+    st.sidebar.markdown(f"### {t('Feedback filters')}")
     conditions = filters.condition_widget("fb")
     families = filters.families_widget("fb")
     subjects = filters.subjects_widget("fb", dataset)
 
     cube, error = _feedback_cube(dataset, conditions, families, subjects)
     if error is not None or cube is None:
-        theme.error_panel(f"The feedback path could not be computed: {error}")
+        theme.error_panel(t("The feedback path could not be computed: {error}", error=error))
         return
     frame = _selection_frame(cube)
     if frame.empty:
-        st.info("No valid feedback-path values for the current selection.")
+        st.info(t("No valid feedback-path values for the current selection."))
 
+    metrics = {
+        "conditions": str(frame["condition"].nunique()),
+        "families": str(frame["family"].nunique()),
+        "subjects": str(int(cube.subjects.size)),
+        "median_level": f"{frame['level_db'].median():.1f} dB SPL",
+    }
     theme.metric_cards(
         [
-            ("Conditions", str(frame["condition"].nunique()), None),
-            ("Families", str(frame["family"].nunique()), None),
-            ("Subjects", str(int(cube.subjects.size)), None),
-            ("Median level", f"{frame['level_db'].median():.1f} dB SPL", None),
+            ("Conditions", metrics["conditions"], None),
+            ("Families", metrics["families"], None),
+            ("Subjects", metrics["subjects"], None),
+            ("Median level", metrics["median_level"], None),
         ]
     )
 
-    tabs = st.tabs(["Curves", "Band levels", "Reference vs measurement"])
+    band_summary: pd.DataFrame | None = None
+    delta_summary: pd.DataFrame | None = None
+    tabs = st.tabs([t("Curves"), t("Band levels"), t("Reference vs measurement")])
     with tabs[0]:
         theme.section_title(
             "Feedback path curves",
@@ -105,8 +117,8 @@ def render() -> None:
             x="frequency_hz",
             y="level_db",
             series="family",
-            dash="condition",
-            title="Feedback path Hfb [dB SPL @ 11.2 mV]",
+            dash="condition_label",
+            title=t("Feedback path Hfb [dB SPL @ 11.2 mV]"),
             y_title="Hfb [dB SPL @ 11.2 mV]",
         )
         st.plotly_chart(figure, width="stretch")
@@ -117,10 +129,10 @@ def render() -> None:
             "Power-averaged feedback-path levels; select one condition to compare families.",
         )
         band_condition = st.selectbox(
-            "Condition for band levels",
+            t("Condition for band levels"),
             options=[Condition.MEASUREMENT, Condition.REFERENCE],
             index=0,
-            format_func=lambda value: value.label,
+            format_func=lambda value: t(value.label),
             key="fb_band_condition",
         )
         transfer_cube, transfer_error = ui.safe_call(
@@ -132,39 +144,49 @@ def render() -> None:
         )
         bands = tuple(octave_bands())
         if transfer_error is not None or transfer_cube is None:
-            theme.error_panel(f"Band levels unavailable: {transfer_error}")
+            theme.error_panel(t("Band levels unavailable: {error}", error=transfer_error))
         else:
             band_frame, band_error = ui.safe_call(
                 transfer_cube.band_levels, bands, reference=P_REF_PA
             )
             if band_error is not None or band_frame is None:
-                theme.error_panel(f"Band levels unavailable: {band_error}")
+                theme.error_panel(t("Band levels unavailable: {error}", error=band_error))
             else:
                 valid = band_frame.loc[band_frame["valid"]]
-                summary = (
+                band_summary = (
                     valid.groupby(
                         ["family", "family_label", "band", "band_center_hz"], as_index=False
                     )["level_db"]
                     .median()
                     .sort_values(["band_center_hz", "family_label"])
                 )
+                band_summary = band_summary.assign(
+                    family_label=band_summary["family_label"].map(t)
+                )
                 figure = plotting.band_bar_figure(
-                    summary,
+                    band_summary,
                     band="band",
                     value="level_db",
                     series="family",
-                    title=f"Feedback path band levels \u2014 {band_condition.label} condition",
-                    x_title="Frequency band",
+                    title=t(
+                        "Feedback path band levels — {condition} condition",
+                        condition=t(band_condition.label),
+                    ),
+                    x_title=t("Frequency band"),
                     y_title="Hfb [dB SPL @ 11.2 mV]",
                     y_reference=None,
                 )
                 st.plotly_chart(figure, width="stretch")
-                st.dataframe(summary, width="stretch", hide_index=True)
-                ui.download_frame(summary, "feedback_band_levels_filtered.csv", "Download band levels (CSV)")
+                st.dataframe(band_summary, width="stretch", hide_index=True)
+                ui.download_frame(
+                    band_summary,
+                    "feedback_band_levels_filtered.csv",
+                    "Download band levels (CSV)",
+                )
     with tabs[2]:
         theme.section_title(
             "Reference vs measurement condition",
-            "Difference of the median feedback-path levels (measurement \u2212 reference). "
+            "Difference of the median feedback-path levels (measurement − reference). "
             "The same hearing-aid microphone is used in both conditions.",
         )
         merged = frame.copy()
@@ -181,24 +203,44 @@ def render() -> None:
                 x="frequency_hz",
                 y="delta_db",
                 series="family",
-                title="Feedback path difference (measurement \u2212 reference)",
+                title=t("Feedback path difference (measurement − reference)"),
                 y_title="Delta Hfb [dB]",
                 y_reference=0.0,
             )
             st.plotly_chart(figure, width="stretch")
-            st.dataframe(
-                delta.groupby(["family_label"], as_index=False)["delta_db"]
-                .agg(median_delta_db="median", n="count"),
-                width="stretch",
-                hide_index=True,
+            delta_summary = delta.groupby(["family_label"], as_index=False)["delta_db"].agg(
+                median_delta_db="median", n="count"
             )
+            st.dataframe(delta_summary, width="stretch", hide_index=True)
             ui.download_frame(pivot, "feedback_condition_difference.csv", "Download comparison (CSV)")
         else:
-            theme.info_panel("Select both probe conditions to compute the comparison overlay.")
+            theme.info_panel(t("Select both probe conditions to compute the comparison overlay."))
 
     theme.section_title("Persisted E05 results")
-    ui.result_summary_panel(result_for("E05"), code="E05", title="Acoustic Feedback")
+    ui.result_summary_panel(result_for("E05"), code="E05", title=t("Acoustic Feedback"))
     theme.footnote(
-        "The feedback path is the ratio of hearing-aid microphone pressure to the fixed receiver "
-        "drive voltage. It is a device-level quantity and exists for every family and condition."
+        t(
+            "The feedback path is the ratio of hearing-aid microphone pressure to the fixed receiver "
+            "drive voltage. It is a device-level quantity and exists for every family and condition."
+        )
+    )
+
+    from app.components import ai_analysis as ai
+
+    ai.render_ai_analysis(
+        "acoustic_feedback",
+        context={
+            "filters": {
+                "conditions": [condition.label for condition in conditions],
+                "families": list(families),
+                "subjects": list(subjects),
+            },
+            "metrics": metrics,
+            "tables": {
+                "curves": frame,
+                "band_summary": band_summary,
+                "delta_summary": delta_summary,
+            },
+        },
+        title=TITLE,
     )

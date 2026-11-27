@@ -136,6 +136,8 @@ if p < 0.5
     return;
 end
 beta = 2 * (1 - p);
-x = betaincinv(df / 2, 0.5, beta);
+% betaincinv uses the MATLAB signature betaincinv(Y,A,B).  Passing the
+% shape parameters first makes Y=df/2 and fails as soon as df>2.
+x = betaincinv(beta, df / 2, 0.5);
 t = sqrt(df * (1 / x - 1));
 end

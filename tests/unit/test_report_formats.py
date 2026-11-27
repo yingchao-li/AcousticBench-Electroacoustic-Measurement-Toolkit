@@ -76,7 +76,11 @@ def test_html_is_self_contained_and_mentions_required_sections(
     assert document.startswith("<!DOCTYPE html>")
     assert "<style>" in document and "data:image/png;base64," in document
     assert "Limitations" in document
-    assert "MATLAB is not available in this environment" in document
+    assert "MATLAB verification status" in document
+    assert (
+        "Real MATLAB execution completed" in document
+        or "MATLAB was not executed successfully by E15" in document
+    )
     for result in saved_results:
         assert result.title in document
         assert result.code in document

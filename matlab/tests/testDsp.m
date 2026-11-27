@@ -135,6 +135,15 @@ classdef testDsp < matlab.unittest.TestCase
             testCase.verifyEqual(y(end), 1, 'AbsTol', 1e-6);
         end
 
+        function testApplyFilterSosZeroPhasePreservesDcGain(testCase)
+            fs = 48000;
+            [sos, g] = acousticbench.dsp.designIir('lowpass', 1000, fs, 4);
+            x = ones(8000, 1);
+            y = acousticbench.dsp.applyFilter(x, struct('sos', sos, 'g', g), ...
+                'Method', 'filtfilt');
+            testCase.verifyEqual(median(y(1000:end - 1000)), 1, 'AbsTol', 1e-4);
+        end
+
         function testApplyFilterZeroPhaseIsSymmetric(testCase)
             b = acousticbench.dsp.designFir(31, 4000, 48000);
             x = zeros(101, 1);
@@ -256,7 +265,8 @@ classdef testDsp < matlab.unittest.TestCase
             testCase.verifyEqual(result.tStatistic, 4.2426406871, 'AbsTol', 1e-8);
             testCase.verifyEqual(result.pValue, 0.0132355996, 'AbsTol', 1e-8);
             testCase.verifyEqual(result.df, 4);
-            testCase.verifyEqual(result.effectSizeDz, 3, 'AbsTol', 1e-12);
+            % Cohen's dz is mean(d) / sample std(d) = 3 / sqrt(2.5).
+            testCase.verifyEqual(result.effectSizeDz, 1.8973665961, 'AbsTol', 1e-9);
             testCase.verifyLessThan(result.ci(1), result.ci(2));
         end
 
@@ -274,7 +284,7 @@ classdef testDsp < matlab.unittest.TestCase
             [adjusted, rejected] = acousticbench.stats.holmBonferroni(pValues, 0.05);
             expected = [0.03, 0.06, 0.06, 0.02];
             testCase.verifyEqual(adjusted, expected, 'AbsTol', 1e-12);
-            testCase.verifyTrue(all(rejected));
+            testCase.verifyEqual(rejected, [true, false, false, true]);
         end
 
         function testCohensDzKnown(testCase)
@@ -292,7 +302,9 @@ classdef testDsp < matlab.unittest.TestCase
         function testWindowVectorHann(testCase)
             w = acousticbench.dsp.windowVector('hann', 101);
             testCase.verifyEqual(size(w), [101, 1]);
-            testCase.verifyEqual(sum(w), 50.5, 'AbsTol', 1e-12);
+            % A symmetric odd-length Hann has sum (N-1)/2.  The periodic
+            % Hann has sum N/2 but does not have a zero-valued last sample.
+            testCase.verifyEqual(sum(w), 50, 'AbsTol', 1e-12);
             testCase.verifyEqual(w(1), 0, 'AbsTol', 1e-12);
             testCase.verifyEqual(w(end), 0, 'AbsTol', 1e-12);
         end

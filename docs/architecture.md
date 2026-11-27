@@ -46,7 +46,8 @@ config/default.yaml ─┐
 | Cross-language | `acousticbench.validation` | MATLAB-transcribed Python port, MAT/CSV exchange with MATLAB, agreement reporting |
 | Experiments | `acousticbench.experiments` | Context/result/runner, common analysis helpers, E01–E16 modules |
 | Reporting | `acousticbench.report` | Matplotlib figure helpers, PDF (reportlab), Excel (xlsxwriter), HTML (jinja2), builder |
-| Interfaces | `acousticbench.cli`, `app/` | Command line and nine-page Streamlit dashboard |
+| Optional AI narrative | `acousticbench.ai` | Opt-in DeepSeek chat client (key from env/`.env`, no hard-coded secret, no toolkit dependency on it) |
+| Interfaces | `acousticbench.cli`, `app/` | Command line, nine-page Streamlit dashboard, runtime UI localisation (`app/i18n.py` + `app/locales/`) |
 
 Design rules:
 
@@ -161,8 +162,12 @@ generated PDF/Excel/HTML reports.
   automatically.
 * **New report format:** implement a builder in `report/` and register it in
   `report/builder.py`.
-* **New dashboard page:** add a module under `app/pages/` and register it in
-  `app/dashboard.py` navigation.
+* **New dashboard page:** add a module under `app/pages/`, register it in
+  `app/dashboard.py` navigation, add its strings to
+  `app/locales/zh/pages/<module>.json`, and add its `PAGE_ROLES` entry plus a
+  `render_ai_analysis(...)` call.
+* **New UI language:** add `app/locales/<language>/**/*.json` and register the
+  code/label in `app/i18n.LANGUAGES`; untranslated strings fall back to English.
 * **New synthetic category:** extend `synthetic/cases.py`,
   `synthetic/generator.py` and the ground-truth helpers; experiments can then
   select the new category.
@@ -172,11 +177,11 @@ generated PDF/Excel/HTML reports.
 `matlab/` contains an **independent** implementation (namespace
 `+acousticbench`, programmatic `uifigure` GUI, `matlab.unittest` tests and a
 cross-language export script). It mirrors the Python algorithms but shares no
-code. MATLAB is not installed in the environment where this repository was
-built; the MATLAB code, tests and GUI are therefore **authored but not
-executed/verified** — see [`matlab_status.md`](matlab_status.md). The E15
-experiment prepares the exact MAT/CSV exchange and records the MATLAB status
-honestly.
+code. It was executed on MATLAB R2026b Update 1: the full Desktop suite passed
+71/71 tests and real MATLAB E15 output passed all 163 emitted comparisons. See
+[`matlab_status.md`](matlab_status.md) for the environment, commands and
+remaining GUI/hardware limitations. E15 still records a `not_run` or failure
+status honestly on machines where MATLAB is absent or execution fails.
 
 ## 9. Dashboard
 
@@ -185,3 +190,53 @@ Expensive operations are cached (`st.cache_resource` for the dataset), filters
 are centralised in `app/components/filters.py`, Plotly is used for interactive
 curves/heatmaps, and the Report Center calls the same `report.builder` as the
 CLI. Run it with `bash scripts/start_dashboard.sh`.
+
+### 9.1 Runtime localisation
+
+The dashboard is written in English, and the **English source string is the
+translation key**:
+
+* `app/i18n.py` exposes `t("English source", **kwargs)`; it looks the string up
+  in the active catalogue and falls back to the English source when no entry
+  exists, so a partially translated UI never breaks.
+* Catalogues live in `app/locales/<language>/**/*.json`. `zh/common.json` holds
+  shared chrome and component strings; `zh/pages/<module>.json` holds one page
+  each, so page translators work on disjoint files.
+* The sidebar selector is rendered by `i18n.language_selector()` and the
+  selection is persisted in `st.session_state["acb_language"]`
+  (`$ACOUSTICBENCH_LANGUAGE` outside a Streamlit runtime). The default is
+  Chinese (`zh`); English (`en`) is the source language.
+* Dynamic strings stay translatable through `str.format` placeholders;
+  `scripts/check_i18n.py` statically verifies that every literal `t("...")`
+  call has a catalogue entry with matching placeholders.
+* Translators are applied at render time (never at import time), because the
+  language can change between reruns. Technical identifiers — container keys,
+  device codes, DataFrame column names, units, file paths and commands — are
+  deliberately left untranslated.
+
+### 9.2 Optional AI page interpretation
+
+Every page ends with `app/components/ai_analysis.py::render_ai_analysis`, which
+renders an "AI 解读本页 / Analyze this page" panel:
+
+* The page passes a **summary** of what it currently shows (filters, metrics,
+  table heads, aggregates); `summarize_context` reduces DataFrames, Series and
+  NumPy arrays to shapes, columns, numeric aggregates and a few rows, and caps
+  the payload at ~14 k characters.
+* `acousticbench.ai.deepseek` calls the OpenAI-compatible DeepSeek endpoint
+  (`POST {base_url}/chat/completions`, default model `deepseek-flash`) with a
+  fixed four-section prompt: what the page analyses, what the results imply,
+  limitations, one-sentence conclusion.
+* The key is resolved from `DEEPSEEK_API_KEY` / a repository-root `.env` (see
+  `.env.example`), never from committed code. Without a key the panel shows
+  configuration instructions and the rest of the dashboard is unaffected.
+* Results are cached per page in `st.session_state`, keyed by a hash of the
+  current context, and labelled as an interpretive narrative — not a validated
+  analysis result. No toolkit computation depends on the AI call.
+
+### 9.3 Verification
+
+`scripts/smoke_dashboard.py` runs every page through Streamlit's `AppTest`
+harness (headless, no browser) in Chinese and English and fails on any rendered
+exception; the pytest suite covers the i18n mechanics and the DeepSeek client
+with mocked HTTP. See [`verification.md`](verification.md).

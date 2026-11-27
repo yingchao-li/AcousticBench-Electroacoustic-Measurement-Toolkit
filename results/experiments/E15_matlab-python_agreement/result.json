@@ -3,10 +3,10 @@
   "title": "MATLAB-Python Agreement",
   "status": "completed",
   "metrics": {
-    "matlab_available": false,
-    "matlab_executable": null,
-    "matlab_status": "not_run",
-    "matlab_error": "MATLAB is not installed in this environment. The MATLAB implementation, GUI and tests are provided (matlab/) but are explicitly NOT executed/verified here; see docs/matlab_status.md.",
+    "matlab_available": true,
+    "matlab_executable": "/Applications/MATLAB_R2026b.app/bin/matlab",
+    "matlab_status": "executed",
+    "matlab_error": null,
     "port_agreement_passed": true,
     "port_n_comparisons": 6,
     "port_comparison_max_abs_diff": {
@@ -25,13 +25,33 @@
       "snr_db (port vs production)": 0.05,
       "thd_percent (port vs production)": 0.01
     },
-    "matlab_agreement_passed": null,
-    "matlab_n_comparisons": 0,
-    "matlab_matched_test_ids": 0,
+    "matlab_agreement_passed": true,
+    "matlab_n_comparisons": 7,
+    "matlab_matched_test_ids": 163,
     "expected_test_ids": 167,
-    "matlab_inputs_mat": "/Users/ingchaolee/PycharmProjects/AcousticBench/results/validation/matlab_inputs.mat",
-    "matlab_reference_csv": null,
-    "verification_statement": "Port-vs-production agreement executed in Python. MATLAB execution NOT performed: MATLAB is absent from this environment."
+    "matlab_inputs_mat": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_inputs.mat",
+    "matlab_reference_csv": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_reference.csv",
+    "matlab_comparison_csv": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_comparison_details.csv",
+    "matlab_log": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_execution.log",
+    "matlab_comparison_max_abs_diff": {
+      "delta_t_db (MATLAB vs Python)": 0.0,
+      "gain_db (MATLAB vs Python)": 2.6645352591003757e-15,
+      "hha_band_db (MATLAB vs Python)": 1.4210854715202004e-14,
+      "ptpe_hha_db (MATLAB vs Python)": 2.1316282072803006e-14,
+      "reoig_db (MATLAB vs Python)": 1.7763568394002505e-14,
+      "snr_db (MATLAB vs Python)": 0.008466280216841149,
+      "thd_percent (MATLAB vs Python)": 1.4521717162097048e-12
+    },
+    "matlab_comparison_max_rel_diff": {
+      "delta_t_db (MATLAB vs Python)": 0.0,
+      "gain_db (MATLAB vs Python)": 6.437166799987783e-16,
+      "hha_band_db (MATLAB vs Python)": 1.9078699083070008e-16,
+      "ptpe_hha_db (MATLAB vs Python)": 2.1556874174174908e-12,
+      "reoig_db (MATLAB vs Python)": 2.2296275336996548e-13,
+      "snr_db (MATLAB vs Python)": 0.0017286773419199067,
+      "thd_percent (MATLAB vs Python)": 1.8597802159547233e-13
+    },
+    "verification_statement": "Real MATLAB execution completed and MATLAB-vs-Python agreement passed."
   },
   "tables": {
     "port_comparisons": {
@@ -43,12 +63,24 @@
         "max_abs_diff",
         "median_abs_diff",
         "tolerance",
-        "passed"
+        "passed",
+        "max_rel_diff",
+        "median_rel_diff"
       ]
     },
     "matlab_comparisons": {
-      "rows": 0,
-      "columns": []
+      "rows": 7,
+      "columns": [
+        "name",
+        "unit",
+        "n",
+        "max_abs_diff",
+        "median_abs_diff",
+        "tolerance",
+        "passed",
+        "max_rel_diff",
+        "median_rel_diff"
+      ]
     },
     "expected_dataset_values": {
       "rows": 142,
@@ -68,14 +100,13 @@
       "expected_dataset_values.csv"
     ],
     "figures": [
-      "port_agreement.png"
+      "port_agreement.png",
+      "matlab_agreement.png"
     ]
   },
-  "warnings": [
-    "MATLAB is not installed: the MATLAB-side numerical agreement was NOT executed. MATLAB code, GUI and tests are provided but unverified (docs/matlab_status.md). The MATLAB input file and CSV contract are nevertheless generated under results/validation/ so the comparison can be run elsewhere."
-  ],
-  "narrative": "The production Python implementation and an independently written MATLAB-transcribed Python port agree to numerical precision on real data (band levels, REOIG, PTPE) and on synthetic gain/SNR/THD signals. The MATLAB input file and the exact CSV contract are generated so that `matlab/run_cross_language_export.m` can be run on a machine with MATLAB; here that step is marked NOT RUN because MATLAB is unavailable. This distinction is deliberate: port agreement demonstrates algorithmic consistency, not execution of the MATLAB code.",
-  "duration_s": 5.079,
+  "warnings": [],
+  "narrative": "The production Python implementation and an independently written MATLAB-transcribed Python port agree to numerical precision on real data (band levels, REOIG, PTPE) and on synthetic gain/SNR/THD signals. A real MATLAB process (/Applications/MATLAB_R2026b.app/bin/matlab) executed `matlab/run_cross_language_export.m`. Its output was compared with Python on 163 rows; all configured tolerances passed.",
+  "duration_s": 19.408,
   "parameters": {
     "code": "E15",
     "tolerances": {

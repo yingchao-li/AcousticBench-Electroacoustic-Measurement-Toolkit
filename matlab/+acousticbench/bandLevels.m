@@ -75,7 +75,13 @@ for b = 1:nBands
     % Clamp only non-NaN values; NaN must stay NaN (no imputation).
     power(power < floorPower) = floorPower;
     averagePower = nanMean(power, 1);
-    levelsDb(b, :) = reshape(10 * log10(averagePower), [1, outSize(2:end)]);
+    % Preserve every trailing dimension.  ``levelsDb(b,:)`` linearises the
+    % left side to 1-by-prod(outSize(2:end)) and cannot accept a 4-D right
+    % side on MATLAB, even though the number of elements agrees.
+    outputIndex = repmat({':'}, 1, numel(outSize));
+    outputIndex{1} = b;
+    levelsDb(outputIndex{:}) = reshape( ...
+        10 * log10(averagePower), [1, outSize(2:end)]);
 end
 end
 

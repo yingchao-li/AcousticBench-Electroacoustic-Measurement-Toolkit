@@ -4,14 +4,10 @@ Executes an independent numerical agreement check between the production Python
 implementation and a MATLAB-transcribed Python reference implementation, and
 prepares/consumes the MATLAB side of the comparison.
 
-**Status in this environment:** MATLAB is not installed.  The MATLAB toolkit,
-GUI and unit tests are provided under ``matlab/``, but they are explicitly
-*not executed/verified* (see ``docs/matlab_status.md``).  E15 therefore reports:
-
-* port-vs-production agreement, which is executed now and fully reproducible;
-* MATLAB-vs-Python agreement, which is recorded as ``not_run`` with the reason.
-
-No MATLAB result is fabricated.
+E15 discovers MATLAB at runtime.  It always reports port-vs-production
+agreement and, when a real MATLAB executable is available, runs the MATLAB
+export and reports MATLAB-vs-Python agreement.  A missing or failed MATLAB run
+is recorded explicitly; no MATLAB result is fabricated.
 """
 
 from __future__ import annotations
@@ -31,7 +27,7 @@ CODE = "E15"
 TITLE = "MATLAB-Python Agreement"
 DESCRIPTION = (
     "Independent MATLAB-transcribed Python port vs production Python, plus the prepared "
-    "MATLAB cross-language export (MATLAB side not executed here)."
+    "real-MATLAB cross-language export when MATLAB is available."
 )
 
 
@@ -43,9 +39,8 @@ def run(context: ExperimentContext) -> ExperimentResult:
     warnings: list[str] = []
     if not report.matlab_available:
         warnings.append(
-            "MATLAB is not installed: the MATLAB-side numerical agreement was NOT executed. "
-            "MATLAB code, GUI and tests are provided but unverified (docs/matlab_status.md). "
-            "The MATLAB input file and CSV contract are nevertheless generated under "
+            "MATLAB was unavailable for this run, so MATLAB-side numerical agreement was NOT "
+            "executed. The input file and CSV contract are nevertheless generated under "
             "results/validation/ so the comparison can be run elsewhere."
         )
     elif report.matlab_error:
@@ -81,11 +76,25 @@ def run(context: ExperimentContext) -> ExperimentResult:
         "expected_test_ids": report.expected_test_ids,
         "matlab_inputs_mat": report.inputs_mat,
         "matlab_reference_csv": report.matlab_reference_csv,
+        "matlab_comparison_csv": report.matlab_comparison_csv,
+        "matlab_log": report.matlab_log,
+        "matlab_comparison_max_abs_diff": {
+            comparison.name: comparison.max_abs_diff
+            for comparison in report.matlab_comparisons
+        },
+        "matlab_comparison_max_rel_diff": {
+            comparison.name: comparison.max_rel_diff
+            for comparison in report.matlab_comparisons
+        },
         "verification_statement": (
-            "Port-vs-production agreement executed in Python. MATLAB execution NOT performed: "
-            "MATLAB is absent from this environment."
-            if not report.matlab_available
-            else "MATLAB execution attempted; see matlab_status."
+            "Real MATLAB execution completed and MATLAB-vs-Python agreement passed."
+            if report.matlab_status == "executed" and report.matlab_agreement_passed
+            else (
+                "MATLAB was discovered but the MATLAB-side comparison did not complete; "
+                "see matlab_error."
+                if report.matlab_available
+                else "MATLAB execution was not performed because MATLAB was unavailable."
+            )
         ),
     }
 
@@ -111,15 +120,24 @@ def run(context: ExperimentContext) -> ExperimentResult:
         ax.tick_params(axis="x", labelrotation=30, labelsize=7)
         figures["matlab_agreement"] = fig
 
-    narrative = (
+    port_narrative = (
         "The production Python implementation and an independently written MATLAB-transcribed "
         "Python port agree to numerical precision on real data (band levels, REOIG, PTPE) and "
-        "on synthetic gain/SNR/THD signals. The MATLAB input file and the exact CSV contract "
-        "are generated so that `matlab/run_cross_language_export.m` can be run on a machine "
-        "with MATLAB; here that step is marked NOT RUN because MATLAB is unavailable. This "
-        "distinction is deliberate: port agreement demonstrates algorithmic consistency, not "
-        "execution of the MATLAB code."
+        "on synthetic gain/SNR/THD signals."
     )
+    if report.matlab_status == "executed":
+        matlab_narrative = (
+            f" A real MATLAB process ({report.matlab_executable}) executed "
+            "`matlab/run_cross_language_export.m`. Its output was compared with Python on "
+            f"{report.matched_matlab_test_ids} rows; all configured tolerances "
+            f"{'passed' if report.matlab_agreement_passed else 'did not pass'}."
+        )
+    else:
+        matlab_narrative = (
+            " The MATLAB input file and exact CSV contract were generated, but the real MATLAB "
+            f"comparison was not completed: {report.matlab_error or 'unknown reason'}."
+        )
+    narrative = port_narrative + matlab_narrative
 
     return ExperimentResult(
         code=CODE,

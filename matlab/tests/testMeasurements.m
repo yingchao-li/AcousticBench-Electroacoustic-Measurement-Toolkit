@@ -169,15 +169,21 @@ classdef testMeasurements < matlab.unittest.TestCase
             testCase.assumeTrue(exist(dataPath, 'file') == 2, ...
                 'Data.mat is not present; dataset-dependent test skipped.');
             data = acousticbench.loadData(dataPath);
-            levels = acousticbench.hha(data, 'Container', 'M_ha2edR', ...
+            [levels, freqHz, info] = acousticbench.hha(data, 'Container', 'M_ha2edR', ...
                 'Condition', 'measurement');
             % Values must be in a physically plausible range and the invalid
             % entries must be NaN, never 0 or imputed.
-            finiteValues = levels(isfinite(levels));
+            analysisBand = freqHz >= 100 & freqHz <= 8000;
+            bandValues = levels(analysisBand, :, :, :);
+            finiteValues = bandValues(isfinite(bandValues));
             testCase.verifyNotEmpty(finiteValues);
             testCase.verifyGreaterThan(min(finiteValues), 0);
             testCase.verifyLessThan(max(finiteValues), 140);
-            testCase.verifyTrue(all(isnan(levels(:, 9:14, :, :)), 'all'));
+            % Condition selection returns the seven even device codes, so
+            % address dome columns through the returned code metadata.
+            testCase.verifyEqual(info.deviceCodes, 2:2:14);
+            domeColumns = find(info.deviceCodes >= 9);
+            testCase.verifyTrue(all(isnan(levels(:, domeColumns, :, :)), 'all'));
         end
 
         function testPtpeSignsOnRealDataset(testCase)

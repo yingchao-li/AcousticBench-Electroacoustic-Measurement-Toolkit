@@ -332,7 +332,9 @@ if fid < 0
 end
 cleanup = onCleanup(@() fclose(fid));
 while ~feof(fid)
-    block = fread(fid, 1 << 20, '*uint8');
+    % MATLAB does not support the C/C++ ``<<`` shift operator.  Read in
+    % explicit 1 MiB blocks so this path parses on every supported release.
+    block = fread(fid, 2 ^ 20, '*uint8');
     if ~isempty(block)
         md.update(block);
     end

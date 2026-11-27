@@ -18,8 +18,9 @@ from acousticbench.measurements.threshold import (
     threshold_table,
 )
 from acousticbench.types import DEVICES, Condition
-from app.components import filters, plotting, theme, ui
+from app.components import ai_analysis as ai, filters, plotting, theme, ui
 from app.components.data import result_for
+from app.i18n import t
 
 TITLE = "Hearing Threshold"
 SUBTITLE = (
@@ -45,7 +46,8 @@ def _audiogram_frame(dataset, conditions, families) -> pd.DataFrame:
         "measurement": "Measurement",
     }
     frame = frame.copy()
-    frame["condition_label"] = frame["condition"].map(conditions_map).fillna(frame["condition"])
+    condition_labels = frame["condition"].map(conditions_map).fillna(frame["condition"])
+    frame["condition_label"] = condition_labels.map(t)
     return frame
 
 
@@ -88,7 +90,8 @@ def _threshold_vs_coupling(dataset, conditions, families) -> pd.DataFrame:
     table["coupling"] = table["device_code"].map(
         lambda code: _COUPLING_BY_CODE[int(code)].value
     )
-    table["coupling_label"] = table["coupling"].map(_COUPLING_LABELS).fillna(table["coupling"])
+    coupling_labels = table["coupling"].map(_COUPLING_LABELS).fillna(table["coupling"])
+    table["coupling_label"] = coupling_labels.map(t)
     subject_level = (
         table.groupby(["subject", "threshold_frequency_hz", "coupling_label"], as_index=False)[
             "threshold_dbv"
@@ -105,7 +108,7 @@ def render() -> None:
     if dataset is None:
         return
 
-    st.sidebar.markdown("### Threshold filters")
+    st.sidebar.markdown(f"### {t('Threshold filters')}")
     conditions = filters.condition_widget("thr", default=(Condition.MEASUREMENT, Condition.REFERENCE))
     families = filters.families_widget("thr")
 
@@ -123,7 +126,7 @@ def render() -> None:
         ]
     )
 
-    tabs = st.tabs(["Audiograms", "Delta T (PTPE)", "Threshold vs coupling"])
+    tabs = st.tabs([t("Audiograms"), t("Delta T (PTPE)"), t("Threshold vs coupling")])
     with tabs[0]:
         theme.section_title(
             "Audiograms per family and condition",
@@ -131,7 +134,7 @@ def render() -> None:
             "sensitive coupling (less receiver voltage is needed at threshold).",
         )
         if audiogram.empty:
-            st.info("No valid threshold data for the current selection.")
+            st.info(t("No valid threshold data for the current selection."))
         else:
             figure = go.Figure()
             dash_styles = ["solid", "dash", "dot"]
@@ -158,11 +161,11 @@ def render() -> None:
                             hovertemplate="%{x:.4g} Hz<br>%{y:.2f} dBV<extra></extra>",
                         )
                     )
-            figure.update_xaxes(type="log", title_text="Frequency [Hz]")
-            figure.update_yaxes(title_text="Threshold [dBV]", autorange="reversed")
+            figure.update_xaxes(type="log", title_text=t("Frequency [Hz]"))
+            figure.update_yaxes(title_text=t("Threshold [dBV]"), autorange="reversed")
             figure.update_layout(
                 template=plotting.PLOTLY_TEMPLATE,
-                title="Median hearing threshold (lower dBV = more sensitive)",
+                title=t("Median hearing threshold (lower dBV = more sensitive)"),
                 height=450,
             )
             st.plotly_chart(figure, width="stretch")
@@ -177,7 +180,9 @@ def render() -> None:
         )
         delta = _delta_t_frame(dataset, families)
         if delta.empty:
-            theme.info_panel("The threshold PTPE could not be computed for the current selection.")
+            theme.info_panel(
+                t("The threshold PTPE could not be computed for the current selection.")
+            )
         else:
             theme.metric_cards(
                 [
@@ -212,7 +217,7 @@ def render() -> None:
                 columns="frequency_hz",
                 value="median_delta_t_db",
                 title="\u0394T heatmap (family \u00d7 frequency)",
-                colorbar_title="\u0394T [dB]",
+                colorbar_title=t("\u0394T [dB]"),
                 height=380,
             )
             st.plotly_chart(heat, width="stretch")
@@ -227,7 +232,7 @@ def render() -> None:
         )
         coupling_frame = _threshold_vs_coupling(dataset, conditions, families)
         if coupling_frame.empty:
-            st.info("No coupling comparison is available for the current selection.")
+            st.info(t("No coupling comparison is available for the current selection."))
         else:
             figure = go.Figure()
             for offset, (label, group) in enumerate(
@@ -245,11 +250,11 @@ def render() -> None:
                         hovertemplate="%{x:.4g} Hz<br>%{y:.2f} dBV<extra></extra>",
                     )
                 )
-            figure.update_xaxes(type="log", title_text="Frequency [Hz]")
-            figure.update_yaxes(title_text="Threshold [dBV]", autorange="reversed")
+            figure.update_xaxes(type="log", title_text=t("Frequency [Hz]"))
+            figure.update_yaxes(title_text=t("Threshold [dBV]"), autorange="reversed")
             figure.update_layout(
                 template=plotting.PLOTLY_TEMPLATE,
-                title="Threshold distribution by coupling style",
+                title=t("Threshold distribution by coupling style"),
                 height=460,
                 boxmode="group",
             )
@@ -264,9 +269,43 @@ def render() -> None:
             ui.download_frame(summary, "threshold_by_coupling.csv", "Download coupling summary (CSV)")
 
     theme.section_title("Persisted E07 results")
-    ui.result_summary_panel(result_for("E07"), code="E07", title="Hearing Threshold")
+    ui.result_summary_panel(
+        result_for("E07"), code="E07", title=t("Hearing Threshold")
+    )
     theme.footnote(
-        "Thresholds are stored as receiver voltage at threshold in dBV and are quantised to 1 dB "
-        "by the measurement procedure; effect estimates smaller than 1 dB are therefore at the "
-        "resolution limit of the data."
+        t(
+            "Thresholds are stored as receiver voltage at threshold in dBV and are quantised to "
+            "1 dB by the measurement procedure; effect estimates smaller than 1 dB are therefore "
+            "at the resolution limit of the data."
+        )
+    )
+
+    ai.render_ai_analysis(
+        "hearing_threshold",
+        context={
+            "filters": {
+                "conditions": [condition.value for condition in conditions],
+                "families": families or "all",
+            },
+            "metrics": {
+                "audiometric_frequencies": int(dataset.threshold_frequency_hz.size),
+                "median_threshold_dbv": (
+                    float(audiogram["median_dbv"].median()) if not audiogram.empty else None
+                ),
+                "median_delta_t_db": (
+                    float(delta["median_delta_t_db"].median()) if not delta.empty else None
+                ),
+                "n_couplings": (
+                    int(coupling_frame["coupling_label"].nunique())
+                    if not coupling_frame.empty
+                    else 0
+                ),
+            },
+            "tables": {
+                "audiogram": audiogram,
+                "delta_t": delta,
+                "threshold_by_coupling": coupling_frame,
+            },
+        },
+        title=TITLE,
     )

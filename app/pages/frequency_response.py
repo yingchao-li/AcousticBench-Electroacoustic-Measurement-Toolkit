@@ -21,10 +21,11 @@ from acousticbench.stats.bands import octave_bands
 from acousticbench.types import DEVICES, Condition, Probe
 from app.components import filters, plotting, theme, ui
 from app.components.data import result_for
+from app.i18n import t
 
 TITLE = "Frequency Response"
 SUBTITLE = (
-    "Hha \u2014 hearing-aid driver response at the eardrum in dB SPL at the 11.2 mV "
+    "Hha — hearing-aid driver response at the eardrum in dB SPL at the 11.2 mV "
     "receiver drive, with median/individual curves and band-level summaries."
 )
 
@@ -75,7 +76,9 @@ def _individual_frame(cube) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True).dropna(subset=["level_db"])
 
 
-def _curves_tab(dataset, probe, condition, families, devices, subjects, show_individual: bool) -> None:
+def _curves_tab(
+    dataset, probe, condition, families, devices, subjects, show_individual: bool
+) -> dict[str, object]:
     theme.section_title(
         "Hha curves",
         "Median across the selected subjects and reinsertions (bold) and, optionally, the "
@@ -92,22 +95,30 @@ def _curves_tab(dataset, probe, condition, families, devices, subjects, show_ind
     )
     if error is not None or cube is None:
         theme.error_panel(
-            f"{error}<br/>The reference condition requires the <strong>reference probe</strong> "
-            "and exists for earmolds only; choose a compatible probe/condition pair or exclude "
-            "dome families for reference-probe views.",
+            t(
+                "{error}<br/>The reference condition requires the <strong>reference probe</strong> "
+                "and exists for earmolds only; choose a compatible probe/condition pair or exclude "
+                "dome families for reference-probe views.",
+                error=error,
+            ),
             title="Hha cannot be computed for this probe/condition selection",
         )
-        return
+        return {}
     median_frame = _median_frame(cube)
     if median_frame.empty:
-        st.info("No valid Hha values exist for the current selection.")
-        return
+        st.info(t("No valid Hha values exist for the current selection."))
+        return {}
+    median_frame = median_frame.assign(family_label=median_frame["family_label"].map(t))
     figure = plotting.curves_figure(
         median_frame,
         x="frequency_hz",
         y="median_db",
         series="family",
-        title=f"Hha median curves \u2014 {Probe(probe).label}, {Condition(condition).label} condition",
+        title=t(
+            "Hha median curves — {probe}, {condition} condition",
+            probe=t(Probe(probe).label),
+            condition=t(Condition(condition).label),
+        ),
         y_title="Hha [dB SPL @ 11.2 mV]",
     )
     if show_individual:
@@ -127,9 +138,12 @@ def _curves_tab(dataset, probe, condition, families, devices, subjects, show_ind
                     )
                 )
     st.plotly_chart(figure, width="stretch")
-    ui.download_frame(median_frame, "hha_median_curves_filtered.csv", "Download median curves (CSV)")
+    ui.download_frame(
+        median_frame, "hha_median_curves_filtered.csv", "Download median curves (CSV)"
+    )
 
-    with st.expander("Band levels (table)", expanded=False):
+    band_table = None
+    with st.expander(t("Band levels (table)"), expanded=False):
         bands = tuple(st.session_state.get("fr_bands") or octave_bands())
         if bands:
             band_frame, band_error = ui.safe_call(
@@ -143,7 +157,7 @@ def _curves_tab(dataset, probe, condition, families, devices, subjects, show_ind
                 subjects=subjects or None,
             )
             if band_error is None and band_frame is not None:
-                table = (
+                band_table = (
                     band_frame.loc[band_frame["valid"]]
                     .groupby(["family_label", "band", "band_center_hz"], as_index=False)[
                         "level_db"
@@ -151,11 +165,15 @@ def _curves_tab(dataset, probe, condition, families, devices, subjects, show_ind
                     .median()
                     .sort_values(["band_center_hz", "family_label"])
                 )
-                st.dataframe(table, width="stretch", hide_index=True)
-                ui.download_frame(table, "hha_band_levels_filtered.csv", "Download band levels (CSV)")
+                band_table = band_table.assign(family_label=band_table["family_label"].map(t))
+                st.dataframe(band_table, width="stretch", hide_index=True)
+                ui.download_frame(
+                    band_table, "hha_band_levels_filtered.csv", "Download band levels (CSV)"
+                )
+    return {"median_curves": median_frame, "band_levels": band_table}
 
 
-def _band_tab(dataset, probe, condition, families, devices, subjects) -> None:
+def _band_tab(dataset, probe, condition, families, devices, subjects) -> dict[str, object]:
     theme.section_title(
         "Frequency-band levels",
         "Power-averaged Hha per band (the physically correct aggregation over DFT bins).",
@@ -173,45 +191,54 @@ def _band_tab(dataset, probe, condition, families, devices, subjects) -> None:
         subjects=subjects or None,
     )
     if error is not None or band_frame is None:
-        theme.error_panel(f"Hha band levels unavailable: {error}")
-        return
+        theme.error_panel(t("Hha band levels unavailable: {error}", error=error))
+        return {}
     valid = band_frame.loc[band_frame["valid"]]
     if valid.empty:
-        st.info("No valid band levels for the current selection.")
-        return
+        st.info(t("No valid band levels for the current selection."))
+        return {}
     summary = (
-        valid.groupby(["family", "family_label", "band", "band_center_hz"], as_index=False)["level_db"]
+        valid.groupby(
+            ["family", "family_label", "band", "band_center_hz"], as_index=False
+        )["level_db"]
         .median()
         .sort_values(["band_center_hz", "family_label"])
     )
+    metrics = {
+        "bands": str(summary["band"].nunique()),
+        "families": str(summary["family"].nunique()),
+        "median_level": f"{summary['level_db'].median():.1f} dB SPL",
+        "subjects": str(int(valid["subject"].nunique())),
+    }
     theme.metric_cards(
         [
-            ("Bands", str(summary["band"].nunique()), None),
-            ("Families", str(summary["family"].nunique()), None),
-            ("Median level", f"{summary['level_db'].median():.1f} dB SPL", None),
-            ("Subjects", str(int(valid["subject"].nunique())), None),
+            ("Bands", metrics["bands"], None),
+            ("Families", metrics["families"], None),
+            ("Median level", metrics["median_level"], None),
+            ("Subjects", metrics["subjects"], None),
         ]
     )
+    summary = summary.assign(family_label=summary["family_label"].map(t))
     figure = plotting.band_bar_figure(
         summary,
         band="band",
         value="level_db",
         series="family",
-        title="Band-level Hha per family",
-        x_title="Frequency band",
+        title=t("Band-level Hha per family"),
+        x_title=t("Frequency band"),
         y_title="Hha [dB SPL @ 11.2 mV]",
         y_reference=None,
     )
     st.plotly_chart(figure, width="stretch")
 
-    st.markdown("**Band-level heatmap (median across subjects)**")
+    st.markdown(f"**{t('Band-level heatmap (median across subjects)')}**")
     heatmap = summary.assign(family=summary["family_label"])
     heat = plotting.heatmap_figure(
         heatmap,
         index="family",
         columns="band",
         value="level_db",
-        title="Hha band levels [dB SPL]",
+        title=t("Hha band levels [dB SPL]"),
         colorbar_title="dB SPL",
         colorscale="YlGnBu",
         zmid=None,
@@ -219,18 +246,23 @@ def _band_tab(dataset, probe, condition, families, devices, subjects) -> None:
     )
     st.plotly_chart(heat, width="stretch")
     st.dataframe(summary, width="stretch", hide_index=True)
-    ui.download_frame(summary, "hha_band_levels_summary_filtered.csv", "Download band summary (CSV)")
+    ui.download_frame(
+        summary, "hha_band_levels_summary_filtered.csv", "Download band summary (CSV)"
+    )
+    return {"summary": summary, "metrics": metrics}
 
 
-def _comparison_tab(dataset, condition, families, subjects) -> None:
+def _comparison_tab(dataset, condition, families, subjects) -> pd.DataFrame | None:
     theme.section_title(
         "Comparison overlay",
         "Reference probe in both probe conditions: isolates the acoustic probe-tube presence "
         "effect (earmolds only, because no reference probe exists for domes).",
     )
     theme.warning_panel(
-        "This comparison uses the reference probe tube, available for earmolds only. "
-        "Dome families are excluded by design, not by data quality.",
+        t(
+            "This comparison uses the reference probe tube, available for earmolds only. "
+            "Dome families are excluded by design, not by data quality."
+        ),
         title="Earmold-only comparison",
     )
     earmold_families = [
@@ -238,11 +270,13 @@ def _comparison_tab(dataset, condition, families, subjects) -> None:
         for family in (families or [])
         if family in {"closed_earmold", "vented_earmold", "nugget_earmold", "silicone_earmold"}
     ] or ["closed_earmold", "vented_earmold", "nugget_earmold", "silicone_earmold"]
+    labels = {
+        Condition.MEASUREMENT: "Measurement condition",
+        Condition.REFERENCE: "Reference condition",
+    }
     frames = []
-    for condition_value, label in (
-        (Condition.MEASUREMENT, "Measurement condition"),
-        (Condition.REFERENCE, "Reference condition"),
-    ):
+    for condition_value in (Condition.MEASUREMENT, Condition.REFERENCE):
+        label = labels[condition_value]
         cube, error = ui.safe_call(
             hha_db_spl,
             dataset,
@@ -252,19 +286,29 @@ def _comparison_tab(dataset, condition, families, subjects) -> None:
             subjects=subjects or None,
         )
         if error is not None or cube is None:
-            theme.error_panel(f"Cannot compute the {label}: {error}")
-            return
+            theme.error_panel(
+                t(
+                    "Cannot compute the {condition}: {error}",
+                    condition=t(label),
+                    error=error,
+                )
+            )
+            return None
         frame = _median_frame(cube)
         frame["condition"] = label
         frames.append(frame)
     merged = pd.concat(frames, ignore_index=True)
+    merged_display = merged.assign(
+        condition_label=merged["condition"].map(t),
+        family_label=merged["family_label"].map(t),
+    )
     figure = plotting.curves_figure(
-        merged,
+        merged_display,
         x="frequency_hz",
         y="median_db",
         series="family",
-        dash="condition",
-        title="Hha \u2014 reference vs measurement probe condition (reference probe)",
+        dash="condition_label",
+        title=t("Hha — reference vs measurement probe condition (reference probe)"),
         y_title="Hha [dB SPL @ 11.2 mV]",
     )
     st.plotly_chart(figure, width="stretch")
@@ -274,13 +318,27 @@ def _comparison_tab(dataset, condition, families, subjects) -> None:
         values="median_db",
     ).reset_index()
     pivot.columns.name = None
-    if {"Measurement condition", "Reference condition"}.issubset(pivot.columns):
-        pivot["Delta (measurement - reference) [dB]"] = (
-            pivot["Measurement condition"] - pivot["Reference condition"]
+    measurement_label = labels[Condition.MEASUREMENT]
+    reference_label = labels[Condition.REFERENCE]
+    delta_column = "Delta (measurement - reference) [dB]"
+    if {measurement_label, reference_label}.issubset(pivot.columns):
+        pivot[delta_column] = pivot[measurement_label] - pivot[reference_label]
+        pivot["family_label"] = pivot["family_label"].map(t)
+        display_pivot = pivot.rename(
+            columns={
+                measurement_label: t(measurement_label),
+                reference_label: t(reference_label),
+                delta_column: t(delta_column),
+                "family_label": t("Family"),
+            }
         )
-        with st.expander("Reference-vs-measurement difference (table)", expanded=False):
-            st.dataframe(pivot, width="stretch", hide_index=True, height=320)
-            ui.download_frame(pivot, "hha_condition_comparison.csv", "Download comparison (CSV)")
+        with st.expander(t("Reference-vs-measurement difference (table)"), expanded=False):
+            st.dataframe(display_pivot, width="stretch", hide_index=True, height=320)
+            ui.download_frame(
+                display_pivot, "hha_condition_comparison.csv", "Download comparison (CSV)"
+            )
+        return display_pivot
+    return None
 
 
 def render() -> None:
@@ -290,15 +348,15 @@ def render() -> None:
     if dataset is None:
         return
 
-    st.sidebar.markdown("### Hha filters")
+    st.sidebar.markdown(f"### {t('Hha filters')}")
     probe = filters.probe_widget("fr", default=Probe.MEASUREMENT) or Probe.MEASUREMENT
     condition = st.sidebar.radio(
-        "Probe condition",
+        t("Probe condition"),
         options=[Condition.MEASUREMENT, Condition.REFERENCE],
         index=0,
-        format_func=lambda value: value.label,
+        format_func=lambda value: t(value.label),
         key="fr_condition",
-        help="The reference condition is only meaningful with the reference probe (earmolds).",
+        help=t("The reference condition is only meaningful with the reference probe (earmolds)."),
     )
     families = filters.families_widget("fr")
     subjects = filters.subjects_widget("fr", dataset)
@@ -309,16 +367,16 @@ def render() -> None:
     ]
     devices = filters.device_widget("fr", device_options)
     show_individual = st.sidebar.checkbox(
-        "Show individual subjects",
+        t("Show individual subjects"),
         value=False,
-        help="Thin lines: subject-level mean over the three reinsertions.",
+        help=t("Thin lines: subject-level mean over the three reinsertions."),
         key="fr_show_individual",
     )
 
     result = result_for("E01")
     metric_items = [
-        ("Probe", Probe(probe).label, None),
-        ("Condition", Condition(condition).label, None),
+        ("Probe", t(Probe(probe).label), None),
+        ("Condition", t(Condition(condition).label), None),
         (
             "Families selected",
             str(len(families) if families else len({device.family for device in DEVICES})),
@@ -327,23 +385,60 @@ def render() -> None:
         ("Subjects selected", str(len(subjects)), None),
         (
             "E01 status",
-            result.status if result is not None else "not available",
-            "Persisted experiment E01 \u2014 Frequency Response.",
+            t(result.status) if result is not None else t("not available"),
+            "Persisted experiment E01 — Frequency Response.",
         ),
     ]
     theme.metric_cards(metric_items)
 
-    tabs = st.tabs(["Hha curves", "Band levels", "Comparison overlay"])
+    tabs = st.tabs([t("Hha curves"), t("Band levels"), t("Comparison overlay")])
+    curves_tables: dict[str, object] = {}
+    band_tables: dict[str, object] = {}
+    comparison_table: pd.DataFrame | None = None
     with tabs[0]:
-        _curves_tab(dataset, probe, condition, families, devices, subjects, show_individual)
+        curves_tables = _curves_tab(
+            dataset, probe, condition, families, devices, subjects, show_individual
+        )
     with tabs[1]:
-        _band_tab(dataset, probe, condition, families, devices, subjects)
+        band_tables = _band_tab(dataset, probe, condition, families, devices, subjects)
     with tabs[2]:
-        _comparison_tab(dataset, condition, families, subjects)
+        comparison_table = _comparison_tab(dataset, condition, families, subjects)
 
     theme.section_title("Persisted E01 results")
-    ui.result_summary_panel(result, code="E01", title="Frequency Response")
+    ui.result_summary_panel(result, code="E01", title=t("Frequency Response"))
     theme.footnote(
-        "Hha is the eardrum pressure per fixed 11.2 mV receiver drive, expressed in dB SPL. "
-        "It is a transfer-function magnitude, not an in-situ speech level."
+        t(
+            "Hha is the eardrum pressure per fixed 11.2 mV receiver drive, expressed in dB SPL. "
+            "It is a transfer-function magnitude, not an in-situ speech level."
+        )
+    )
+
+    from app.components import ai_analysis as ai
+
+    ai.render_ai_analysis(
+        "frequency_response",
+        context={
+            "filters": {
+                "probe": Probe(probe).label,
+                "condition": Condition(condition).label,
+                "families": list(families),
+                "subjects": list(subjects),
+                "device_codes": list(devices),
+            },
+            "metrics": {
+                "probe": t(Probe(probe).label),
+                "condition": t(Condition(condition).label),
+                "families_selected": metric_items[2][1],
+                "subjects_selected": metric_items[3][1],
+                "e01_status": metric_items[4][1],
+                **band_tables.get("metrics", {}),
+            },
+            "tables": {
+                "median_curves": curves_tables.get("median_curves"),
+                "band_levels": curves_tables.get("band_levels"),
+                "band_summary": band_tables.get("summary"),
+                "comparison": comparison_table,
+            },
+        },
+        title=TITLE,
     )

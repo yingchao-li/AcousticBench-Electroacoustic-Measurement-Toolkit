@@ -1,51 +1,57 @@
 # E15 — MATLAB-Python Agreement
 
 **Status:** `completed`  
-**Runtime:** 5.08 s  
+**Runtime:** 19.41 s
 **Seed:** 20260422
 
 ## Metrics
 
 | metric | value |
 | --- | --- |
-| `matlab_available` | False |
-| `matlab_executable` | None |
-| `matlab_status` | not_run |
-| `matlab_error` | MATLAB is not installed in this environment. The MATLAB implementation, GUI and tests are provided (matlab/) but are explicitly NOT executed/verified here; see docs/matlab_status.md. |
+| `matlab_available` | True |
+| `matlab_executable` | /Applications/MATLAB_R2026b.app/bin/matlab |
+| `matlab_status` | executed |
+| `matlab_error` | None |
 | `port_agreement_passed` | True |
 | `port_n_comparisons` | 6 |
-| `matlab_agreement_passed` | None |
-| `matlab_n_comparisons` | 0 |
-| `matlab_matched_test_ids` | 0 |
+| `matlab_agreement_passed` | True |
+| `matlab_n_comparisons` | 7 |
+| `matlab_matched_test_ids` | 163 |
 | `expected_test_ids` | 167 |
-| `matlab_inputs_mat` | /Users/ingchaolee/PycharmProjects/AcousticBench/results/validation/matlab_inputs.mat |
-| `matlab_reference_csv` | None |
-| `verification_statement` | Port-vs-production agreement executed in Python. MATLAB execution NOT performed: MATLAB is absent from this environment. |
+| `matlab_inputs_mat` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_inputs.mat |
+| `matlab_reference_csv` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_reference.csv |
+| `matlab_comparison_csv` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_comparison_details.csv |
+| `matlab_log` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_execution.log |
+| `verification_statement` | Real MATLAB execution completed and MATLAB-vs-Python agreement passed. |
 
 ## Summary
 
-The production Python implementation and an independently written MATLAB-transcribed Python port agree to numerical precision on real data (band levels, REOIG, PTPE) and on synthetic gain/SNR/THD signals. The MATLAB input file and the exact CSV contract are generated so that `matlab/run_cross_language_export.m` can be run on a machine with MATLAB; here that step is marked NOT RUN because MATLAB is unavailable. This distinction is deliberate: port agreement demonstrates algorithmic consistency, not execution of the MATLAB code.
-
-## Warnings
-
-- MATLAB is not installed: the MATLAB-side numerical agreement was NOT executed. MATLAB code, GUI and tests are provided but unverified (docs/matlab_status.md). The MATLAB input file and CSV contract are nevertheless generated under results/validation/ so the comparison can be run elsewhere.
+The production Python implementation and an independently written MATLAB-transcribed Python port agree to numerical precision on real data (band levels, REOIG, PTPE) and on synthetic gain/SNR/THD signals. A real MATLAB process (/Applications/MATLAB_R2026b.app/bin/matlab) executed `matlab/run_cross_language_export.m`. Its output was compared with Python on 163 rows; all configured tolerances passed.
 
 ## Tables
 
 ### `port_comparisons` (6 rows)
 
-| name                             | unit   |   n |   max_abs_diff |   median_abs_diff |   tolerance | passed   |
-|:---------------------------------|:-------|----:|---------------:|------------------:|------------:|:---------|
-| hha_band_db (port vs production) | dB     |  36 |    0           |       0           |        0.01 | True     |
-| reoig_db (port vs production)    | dB     |  63 |    5.32907e-15 |       1.77636e-15 |        0.01 | True     |
-| ptpe_hha_db (port vs production) | dB     |  36 |    1.09912e-14 |       2.52576e-15 |        0.01 | True     |
-| gain_db (port vs production)     | dB     |   7 |    2.66454e-15 |       0           |        0.01 | True     |
-| snr_db (port vs production)      | dB     |   7 |    0.00851507  |       0.00231599  |        0.05 | True     |
-| thd_percent (port vs production) | pp     |   7 |    1.45661e-12 |       8.52651e-14 |        0.01 | True     |
+| name                             | unit   |   n |   max_abs_diff |   median_abs_diff |   tolerance | passed   |   max_rel_diff |   median_rel_diff |
+|:---------------------------------|:-------|----:|---------------:|------------------:|------------:|:---------|---------------:|------------------:|
+| hha_band_db (port vs production) | dB     |  36 |    0           |       0           |        0.01 | True     |    0           |       0           |
+| reoig_db (port vs production)    | dB     |  63 |    5.32907e-15 |       1.77636e-15 |        0.01 | True     |    1.68964e-13 |       4.15958e-16 |
+| ptpe_hha_db (port vs production) | dB     |  36 |    1.09912e-14 |       2.52576e-15 |        0.01 | True     |    6.47403e-13 |       5.70555e-15 |
+| gain_db (port vs production)     | dB     |   7 |    2.66454e-15 |       0           |        0.01 | True     |    6.43717e-16 |       0           |
+| snr_db (port vs production)      | dB     |   7 |    0.00851507  |       0.00231599  |        0.05 | True     |    0.00173864  |       0.000135613 |
+| thd_percent (port vs production) | pp     |   7 |    1.45661e-12 |       8.52651e-14 |        0.01 | True     |    1.86547e-13 |       2.09726e-14 |
 
-### `matlab_comparisons` (0 rows)
+### `matlab_comparisons` (7 rows)
 
-
+| name                           | unit   |   n |   max_abs_diff |   median_abs_diff |   tolerance | passed   |   max_rel_diff |   median_rel_diff |
+|:-------------------------------|:-------|----:|---------------:|------------------:|------------:|:---------|---------------:|------------------:|
+| delta_t_db (MATLAB vs Python)  | dB     |   7 |    0           |       0           |        0.01 | True     |    0           |       0           |
+| gain_db (MATLAB vs Python)     | dB     |   7 |    2.66454e-15 |       1.33227e-15 |        0.01 | True     |    6.43717e-16 |       3.03551e-16 |
+| hha_band_db (MATLAB vs Python) | dB     |  36 |    1.42109e-14 |       0           |        0.01 | True     |    1.90787e-16 |       0           |
+| ptpe_hha_db (MATLAB vs Python) | dB     |  36 |    2.13163e-14 |       0           |        0.01 | True     |    2.15569e-12 |       0           |
+| reoig_db (MATLAB vs Python)    | dB     |  63 |    1.77636e-14 |       0           |        0.01 | True     |    2.22963e-13 |       0           |
+| snr_db (MATLAB vs Python)      | dB     |   7 |    0.00846628  |       0.00231409  |        0.05 | True     |    0.00172868  |       0.000135502 |
+| thd_percent (MATLAB vs Python) | %      |   7 |    1.45217e-12 |       8.9706e-14  |        0.01 | True     |    1.85978e-13 |       2.20649e-14 |
 
 ### `expected_dataset_values` (142 rows)
 
@@ -67,7 +73,7 @@ The production Python implementation and an independently written MATLAB-transcr
 ## Artefacts
 
 - tables: `port_comparisons.csv`, `matlab_comparisons.csv`, `expected_dataset_values.csv`
-- figures: `port_agreement.png`
+- figures: `port_agreement.png`, `matlab_agreement.png`
 
 ## Data provenance
 

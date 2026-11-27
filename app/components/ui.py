@@ -18,6 +18,7 @@ from acousticbench.experiments.base import ExperimentResult
 
 from app.components.data import DatasetState, get_config, get_dataset_state, optional_module
 from app.components.theme import error_panel, footnote, info_panel, status_badge, warning_panel
+from app.i18n import t
 
 T = TypeVar("T")
 
@@ -41,23 +42,34 @@ def show_dataset_error(state: DatasetState) -> None:
     """Render the actionable missing-dataset state."""
     config = get_config()
     error_panel(
-        f"{state.error}<br/>"
-        "The dashboard analyses the measurement dataset at "
-        f"<code>{config.data_path}</code>. Place <code>Data.mat</code> at the repository root "
-        "and reload the page. The data file is not shipped with the source code; see "
-        "<code>DATA_LICENSE.md</code> for its licence and source.",
-        title="Measurement dataset unavailable",
+        t(
+            "{error}<br/>The dashboard analyses the measurement dataset at "
+            "<code>{data_path}</code>. Place <code>Data.mat</code> at the repository root "
+            "and reload the page. The data file is not shipped with the source code; see "
+            "<code>DATA_LICENSE.md</code> for its licence and source.",
+            error=state.error,
+            data_path=config.data_path,
+        ),
+        title=t("Measurement dataset unavailable"),
     )
-    with st.expander("Environment checklist", expanded=False):
+    with st.expander(t("Environment checklist"), expanded=False):
         st.markdown(
-            f"""
-- Repository root: `{config.root}`
-- Expected data file: `{config.data_path}` (exists: {config.data_path.is_file()})
-- Expected results directory: `{config.results_dir}` (exists: {config.results_dir.is_dir()})
-- Expected reports directory: `{config.reports_dir}`
+            t(
+                """
+- Repository root: `{root}`
+- Expected data file: `{data_path}` (exists: {data_exists})
+- Expected results directory: `{results_dir}` (exists: {results_exists})
+- Expected reports directory: `{reports_dir}`
 - Launch from the repository root, e.g.
   `PYTHONPATH=src .venv/bin/python -m streamlit run app/dashboard.py`
-            """
+                """,
+                root=config.root,
+                data_path=config.data_path,
+                data_exists=config.data_path.is_file(),
+                results_dir=config.results_dir,
+                results_exists=config.results_dir.is_dir(),
+                reports_dir=config.reports_dir,
+            )
         )
 
 
@@ -95,10 +107,15 @@ def optional_import(module_name: str, *, feature: str = "") -> Any | None:
     if module is None:
         label = feature or module_name
         warning_panel(
-            f"{label} is not available in this checkout (<code>{module_name}</code> could not be "
-            f"imported: {error}). This section is disabled until the module is present; run the "
-            "experiments/tests after it has been added.",
-            title="Module not yet available",
+            t(
+                "{label} is not available in this checkout (<code>{module_name}</code> could not "
+                "be imported: {error}). This section is disabled until the module is present; run "
+                "the experiments/tests after it has been added.",
+                label=label,
+                module_name=module_name,
+                error=error,
+            ),
+            title=t("Module not yet available"),
         )
         return None
     return module
@@ -107,9 +124,14 @@ def optional_import(module_name: str, *, feature: str = "") -> Any | None:
 def module_missing_notice(module_name: str, feature: str) -> None:
     """Render a standard module-missing notice."""
     warning_panel(
-        f"{feature} requires the optional module <code>{module_name}</code>, which could not be "
-        "imported in this environment. Install the project dependencies and run the test suite.",
-        title="Module not yet available",
+        t(
+            "{feature} requires the optional module <code>{module_name}</code>, which could not "
+            "be imported in this environment. Install the project dependencies and run the test "
+            "suite.",
+            feature=feature,
+            module_name=module_name,
+        ),
+        title=t("Module not yet available"),
     )
 
 
@@ -131,7 +153,7 @@ def _format_metric(value: Any) -> str:
     if value is None:
         return "\u2014"
     if isinstance(value, bool):
-        return "yes" if value else "no"
+        return t("yes") if value else t("no")
     if isinstance(value, float):
         return f"{value:.4g}"
     if isinstance(value, (list, tuple)):
@@ -143,7 +165,7 @@ def _format_metric(value: Any) -> str:
 def result_metrics_frame(result: ExperimentResult) -> pd.DataFrame:
     """Flatten an experiment's nested metrics into a two-column frame."""
     rows = _flatten_metrics(result.metrics or {})
-    return pd.DataFrame(rows, columns=["Metric", "Value"])
+    return pd.DataFrame(rows, columns=[t("Metric"), t("Value")])
 
 
 def result_summary_panel(
@@ -162,21 +184,34 @@ def result_summary_panel(
 
     if result is None:
         info_panel(
-            f"Persisted results for <strong>{code}</strong>"
-            + (f" ({title})" if title else "")
-            + " are not available yet. The page above already shows a live analysis computed "
-            "from <code>Data.mat</code>; the persisted experiment summary appears here once the "
-            "experiment has been run and saved under <code>results/experiments/</code>."
+            t(
+                "Persisted results for <strong>{code}</strong> ({title}) are not available yet. "
+                "The page above already shows a live analysis computed from <code>Data.mat</code>; "
+                "the persisted experiment summary appears here once the experiment has been run "
+                "and saved under <code>results/experiments/</code>.",
+                code=code,
+                title=title or "\u2014",
+            )
         )
         return
     with st.expander(
-        f"{code} \u2014 {result.title}: persisted result summary",
+        t(
+            "{code} \u2014 {title}: persisted result summary",
+            code=code,
+            title=t(result.title),
+        ),
         expanded=expanded,
     ):
         st.markdown(
             f"{status_badge(result.status)} &nbsp; "
-            f"<span style='color:#5b6770;font-size:.86rem;'>Runtime {result.duration_s:.2f} s "
-            f"\u00b7 {len(result.tables)} tables \u00b7 {len(getattr(result, 'figure_paths', {}) or {})} figures</span>",
+            f"<span style='color:#5b6770;font-size:.86rem;'>"
+            + t(
+                "Runtime {runtime:.2f} s \u00b7 {tables} tables \u00b7 {figures} figures",
+                runtime=result.duration_s,
+                tables=len(result.tables),
+                figures=len(getattr(result, "figure_paths", {}) or {}),
+            )
+            + "</span>",
             unsafe_allow_html=True,
         )
         if result.error:
@@ -188,29 +223,29 @@ def result_summary_panel(
         if not metrics.empty:
             st.dataframe(metrics, width="stretch", hide_index=True, height=min(420, 36 + 30 * len(metrics)))
         if result.narrative:
-            st.markdown("**Narrative**")
+            st.markdown(f"**{t('Narrative')}**")
             st.markdown(result.narrative)
         figure_paths = getattr(result, "figure_paths", {}) or {}
         if figure_paths:
-            st.markdown("**Persisted figures**")
+            st.markdown(f"**{t('Persisted figures')}**")
             names = sorted(figure_paths)
             columns = st.columns(min(3, len(names)))
             for index, name in enumerate(names):
                 with columns[index % len(columns)]:
                     st.image(str(figure_paths[name]), caption=name, width="stretch")
         elif result.tables:
-            st.markdown("**Persisted tables**")
+            st.markdown(f"**{t('Persisted tables')}**")
             for name, frame in result.tables.items():
                 st.markdown(f"`{name}` ({len(frame)} rows \u00d7 {len(frame.columns)} columns)")
-        footnote("Loaded from the persisted experiment artefacts; no analysis was re-run.")
+        footnote(t("Loaded from the persisted experiment artefacts; no analysis was re-run."))
 
 
 def download_frame(frame: pd.DataFrame, filename: str, label: str = "Download CSV") -> None:
-    """Render a CSV download button for a frame."""
+    """Render a CSV download button for a frame (label is translated)."""
     if frame is None or frame.empty:
         return
     st.download_button(
-        label=label,
+        label=t(label),
         data=frame.to_csv(index=False).encode("utf-8"),
         file_name=filename,
         mime="text/csv",
@@ -227,14 +262,14 @@ def experiment_status_frame(results: Sequence[ExperimentResult | None]) -> pd.Da
             continue
         rows.append(
             {
-                "Code": result.code,
-                "Title": result.title,
-                "Status": result.status,
-                "Runtime [s]": round(float(result.duration_s), 2),
-                "Tables": len(result.tables),
-                "Figures": len(getattr(result, "figure_paths", {}) or {}),
-                "Warnings": len(result.warnings),
-                "Error": result.error or "",
+                t("Code"): result.code,
+                t("Title"): result.title,
+                t("Status"): result.status,
+                t("Runtime [s]"): round(float(result.duration_s), 2),
+                t("Tables"): len(result.tables),
+                t("Figures"): len(getattr(result, "figure_paths", {}) or {}),
+                t("Warnings"): len(result.warnings),
+                t("Error"): result.error or "",
             }
         )
     return pd.DataFrame(rows)

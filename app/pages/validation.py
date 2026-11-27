@@ -1,8 +1,9 @@
 """Page 8 — Validation.
 
 Synthetic-benchmark accuracy versus acceptance targets (E09–E12), MATLAB–Python
-agreement status (E15 — MATLAB is not available in this environment), the data
-audit check count, and the experiment status index.
+agreement status (E15 — dynamic, derived from the persisted E15 result and the
+current environment), the data audit check count, and the experiment status
+index.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from app.components.data import (
     get_results_state,
     run_audit_now,
 )
+from app.i18n import t
 
 TITLE = "Validation"
 SUBTITLE = (
@@ -80,43 +82,43 @@ def _status_table() -> tuple[pd.DataFrame, str | None, str | None]:
         if result is not None:
             rows.append(
                 {
-                    "Code": code,
-                    "Title": result.title or titles.get(code, ""),
-                    "Status": result.status,
-                    "Source": "results directory",
-                    "Runtime [s]": round(float(result.duration_s), 2),
-                    "Tables": len(result.tables),
-                    "Figures": len(getattr(result, "figure_paths", {}) or {}),
-                    "Warnings": len(result.warnings),
-                    "Error": result.error or "",
+                    t("Code"): code,
+                    t("Title"): result.title or titles.get(code, ""),
+                    t("Status"): result.status,
+                    t("Source"): "results directory",
+                    t("Runtime [s]"): round(float(result.duration_s), 2),
+                    t("Tables"): len(result.tables),
+                    t("Figures"): len(getattr(result, "figure_paths", {}) or {}),
+                    t("Warnings"): len(result.warnings),
+                    t("Error"): result.error or "",
                 }
             )
         elif entry:
             rows.append(
                 {
-                    "Code": code,
-                    "Title": entry.get("title", titles.get(code, "")),
-                    "Status": entry.get("status", "unknown"),
-                    "Source": "experiment_index.json",
-                    "Runtime [s]": entry.get("duration_s", ""),
-                    "Tables": len(entry.get("tables", {}) or {}),
-                    "Figures": len(entry.get("figures", []) or []),
-                    "Warnings": len(entry.get("warnings", []) or []),
-                    "Error": entry.get("error") or "",
+                    t("Code"): code,
+                    t("Title"): entry.get("title", titles.get(code, "")),
+                    t("Status"): entry.get("status", "unknown"),
+                    t("Source"): "experiment_index.json",
+                    t("Runtime [s]"): entry.get("duration_s", ""),
+                    t("Tables"): len(entry.get("tables", {}) or {}),
+                    t("Figures"): len(entry.get("figures", []) or []),
+                    t("Warnings"): len(entry.get("warnings", []) or []),
+                    t("Error"): entry.get("error") or "",
                 }
             )
         else:
             rows.append(
                 {
-                    "Code": code,
-                    "Title": titles.get(code, ""),
-                    "Status": "not run",
-                    "Source": "\u2014",
-                    "Runtime [s]": "",
-                    "Tables": 0,
-                    "Figures": 0,
-                    "Warnings": 0,
-                    "Error": "",
+                    t("Code"): code,
+                    t("Title"): titles.get(code, ""),
+                    t("Status"): "not run",
+                    t("Source"): "\u2014",
+                    t("Runtime [s]"): "",
+                    t("Tables"): 0,
+                    t("Figures"): 0,
+                    t("Warnings"): 0,
+                    t("Error"): "",
                 }
             )
     return pd.DataFrame(rows), index_generated, index_error
@@ -131,15 +133,15 @@ def _synthetic_tab(results_state) -> None:
     config = get_config()
     targets = dict(config.synthetic.targets or {})
     if targets:
-        st.markdown("**Acceptance targets**")
+        st.markdown(t("**Acceptance targets**"))
         st.dataframe(
             pd.DataFrame(
-                [{"Metric": key, "Target": value} for key, value in targets.items()]
+                [{t("Metric"): key, t("Target"): value} for key, value in targets.items()]
             ),
             width="stretch",
             hide_index=True,
         )
-        with st.expander("Reference conditions", expanded=False):
+        with st.expander(t("Reference conditions"), expanded=False):
             st.json(dict(config.synthetic.reference_conditions or {}))
 
     for code, label in (
@@ -149,20 +151,33 @@ def _synthetic_tab(results_state) -> None:
         ("E12", "Frequency response"),
     ):
         result = results_state.by_code.get(code)
-        theme.section_title(f"{code} \u2014 synthetic {label} validation")
+        label_text = t(label)
+        theme.section_title(
+            t("{code} \u2014 synthetic {label} validation", code=code, label=label_text)
+        )
         if result is None:
             theme.info_panel(
-                f"Experiment <strong>{code}</strong> ({label}) has not been run yet, so no "
-                "accuracy metrics are available. Run the synthetic validation experiments to "
-                "populate <code>results/experiments/</code>; the page will then show the measured "
-                "errors against the targets above."
+                t(
+                    "Experiment <strong>{code}</strong> ({label}) has not been run yet, so no "
+                    "accuracy metrics are available. Run the synthetic validation experiments to "
+                    "populate <code>results/experiments/</code>; the page will then show the "
+                    "measured errors against the targets above.",
+                    code=code,
+                    label=label_text,
+                )
             )
             continue
-        ui.result_summary_panel(result, code=code, title=label, expanded=False)
+        ui.result_summary_panel(result, code=code, title=label_text, expanded=False)
         metrics = ui.result_metrics_frame(result)
         if not metrics.empty:
-            st.dataframe(metrics, width="stretch", hide_index=True, height=min(420, 60 + 28 * len(metrics)))
-            ui.download_frame(metrics, f"{code}_metrics.csv", f"Download {code} metrics (CSV)")
+            st.dataframe(
+                metrics, width="stretch", hide_index=True, height=min(420, 60 + 28 * len(metrics))
+            )
+            ui.download_frame(
+                metrics,
+                f"{code}_metrics.csv",
+                t("Download {code} metrics (CSV)", code=code),
+            )
 
     theme.section_title("Other DSP/validation experiments")
     for code in ("E13", "E14", "E16"):
@@ -170,26 +185,144 @@ def _synthetic_tab(results_state) -> None:
         ui.result_summary_panel(result, code=code, title=_EXPECTED_TITLES.get(code, ""))
 
 
+def _current_matlab_executable() -> str | None:
+    """Return the detected MATLAB executable, or ``None`` (never raises)."""
+    try:
+        from acousticbench.validation.cross_language import matlab_executable
+
+        return matlab_executable()
+    except Exception:  # noqa: BLE001 - the page renders whichever state applies
+        return None
+
+
+def _matlab_overview(results_state) -> dict:
+    """Derive the MATLAB/E15 status shown on the page (never fabricated)."""
+    result = results_state.by_code.get("E15")
+    metrics: dict = dict(getattr(result, "metrics", {}) or {}) if result is not None else {}
+    executed = str(metrics.get("matlab_status", "")).lower() == "executed"
+    executable = metrics.get("matlab_executable") or _current_matlab_executable()
+    matched = metrics.get("matlab_matched_test_ids")
+    expected = metrics.get("expected_test_ids")
+    if executed:
+        value = t("executed")
+        help_text = t(
+            "E15 executed MATLAB on {executable}; {matched}/{expected} comparable rows passed.",
+            executable=executable or "MATLAB",
+            matched=matched if matched is not None else "\u2014",
+            expected=expected if expected is not None else "\u2014",
+        )
+    elif executable:
+        value = t("installed, E15 not run")
+        help_text = t("MATLAB is installed, but E15 has not been executed in this checkout.")
+    else:
+        value = t("unavailable")
+        help_text = t("Cross-language agreement cannot be verified here.")
+    return {
+        "result": result,
+        "metrics": metrics,
+        "executed": executed,
+        "executable": executable,
+        "matched": matched,
+        "expected": expected,
+        "agreement_passed": metrics.get("matlab_agreement_passed"),
+        "value": value,
+        "help": help_text,
+    }
+
+
 def _matlab_tab(results_state) -> None:
     theme.section_title(
         "MATLAB\u2013Python agreement (E15)",
-        "Cross-language numerical consistency checks require a local MATLAB installation.",
-    )
-    theme.error_panel(
-        "<strong>MATLAB is not available in this environment.</strong> Experiment E15 "
-        "(MATLAB\u2013Python agreement) therefore cannot be executed and the numerical "
-        "agreement between the reference MATLAB implementation and this Python implementation "
-        "is <strong>not verified</strong> by this toolkit. No agreement result is claimed or "
-        "fabricated here.",
-        title="MATLAB status",
+        "Status is derived from the persisted E15 result and the local environment; nothing is "
+        "claimed unless it was actually executed.",
     )
     config = get_config()
     tolerances = config.get("experiments.params.E15.tolerances", {}) or {}
+    overview = _matlab_overview(results_state)
+    result = overview["result"]
+    metrics = overview["metrics"]
+    executed = overview["executed"]
+    agreement_passed = overview["agreement_passed"]
+    executable = overview["executable"]
+    matched = overview["matched"]
+    expected = overview["expected"]
+    matlab_error = metrics.get("matlab_error")
+
+    if executed:
+        theme.metric_cards(
+            [
+                (t("MATLAB status"), t("executed"), t("Experiment E15 executed the MATLAB export.")),
+                (
+                    t("Comparable rows"),
+                    f"{matched}/{expected}" if matched and expected else "\u2014",
+                    t("Rows emitted by MATLAB and compared against Python."),
+                ),
+                (
+                    t("Agreement"),
+                    t("passed") if agreement_passed else t("failed"),
+                    t("Outcome of the configured agreement tolerances."),
+                ),
+                (t("MATLAB executable"), str(executable or "\u2014"), None),
+            ]
+        )
+        theme.info_panel(
+            t(
+                "<strong>MATLAB execution verified.</strong> E15 ran the reference MATLAB "
+                "implementation on <code>{executable}</code>: {matched} of {expected} comparable "
+                "rows passed the configured tolerances. The persisted result and the maximum "
+                "differences are shown below.",
+                executable=executable or "MATLAB",
+                matched=matched if matched is not None else "\u2014",
+                expected=expected if expected is not None else "\u2014",
+            )
+        )
+        differences = metrics.get("matlab_comparison_max_abs_diff") or {}
+        if isinstance(differences, dict) and differences:
+            st.markdown(t("**Maximum absolute differences (MATLAB vs Python)**"))
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {t("Quantity"): key, t("Max |\u0394|"): f"{float(value):.3g}"}
+                        for key, value in differences.items()
+                    ]
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+    elif executable:
+        theme.warning_panel(
+            t(
+                "MATLAB is installed at <code>{path}</code>, but no executed E15 result exists in "
+                "this checkout. Run the cross-language validation to populate "
+                "<code>results/validation/</code>; this panel will then show the measured "
+                "agreement. No agreement result is claimed until then.",
+                path=executable,
+            ),
+            title="MATLAB status",
+        )
+        if matlab_error:
+            theme.error_panel(str(matlab_error), title=t("E15 execution error"))
+    else:
+        theme.error_panel(
+            t(
+                "<strong>MATLAB is not available in this environment.</strong> Experiment E15 "
+                "(MATLAB\u2013Python agreement) therefore cannot be executed and the numerical "
+                "agreement between the reference MATLAB implementation and this Python "
+                "implementation is <strong>not verified</strong> by this toolkit. No agreement "
+                "result is claimed or fabricated here."
+            ),
+            title="MATLAB status",
+        )
+
     if tolerances:
-        st.markdown("**Configured agreement tolerances (not evaluated)**")
+        st.markdown(
+            t("**Configured agreement tolerances (evaluated by E15)**")
+            if executed
+            else t("**Configured agreement tolerances (not evaluated)**")
+        )
         st.dataframe(
             pd.DataFrame(
-                [{"Quantity": key, "Tolerance": value} for key, value in tolerances.items()]
+                [{t("Quantity"): key, t("Tolerance"): value} for key, value in tolerances.items()]
             ),
             width="stretch",
             hide_index=True,
@@ -198,19 +331,38 @@ def _matlab_tab(results_state) -> None:
     if matlab_dir.is_dir():
         scripts = sorted(path.name for path in matlab_dir.rglob("*") if path.is_file())
         st.markdown(
-            f"Reference MATLAB material is present under `{matlab_dir}` "
-            f"({len(scripts)} file(s)); it was not executed because MATLAB is unavailable."
+            t(
+                "Reference MATLAB material is present under `{directory}` ({count} file(s)); it "
+                "was executed by E15.",
+                directory=matlab_dir,
+                count=len(scripts),
+            )
+            if executed
+            else t(
+                "Reference MATLAB material is present under `{directory}` ({count} file(s)); it "
+                "was not executed because MATLAB is unavailable.",
+                directory=matlab_dir,
+                count=len(scripts),
+            )
         )
-        with st.expander("Reference MATLAB files (not executed)", expanded=False):
-            st.code("\n".join(scripts) or "(empty)", language="text")
-    result = results_state.by_code.get("E15")
+        with st.expander(
+            t("Reference MATLAB files") if executed else t("Reference MATLAB files (not executed)"),
+            expanded=False,
+        ):
+            st.code("\n".join(scripts) or t("(empty)"), language="text")
+
     if result is None:
         theme.info_panel(
-            "No E15 result artefact exists. When MATLAB becomes available, run E15 and this panel "
-            "will show the measured magnitude/phase/level agreement against the tolerances above."
+            t(
+                "No E15 result artefact exists yet. Run the cross-language validation and this "
+                "panel will show the measured magnitude/phase/level agreement against the "
+                "tolerances above."
+            )
         )
     else:
-        ui.result_summary_panel(result, code="E15", title="MATLAB-Python Agreement", expanded=True)
+        ui.result_summary_panel(
+            result, code="E15", title=t("MATLAB-Python Agreement"), expanded=True
+        )
 
 
 def _audit_tab(audit_state) -> None:
@@ -221,12 +373,14 @@ def _audit_tab(audit_state) -> None:
     audit = audit_state.audit
     if audit is None:
         theme.warning_panel(
-            "No persisted audit is available. Run the audit below to display the check count. "
-            "The computed audit is held in memory only.",
+            t(
+                "No persisted audit is available. Run the audit below to display the check count. "
+                "The computed audit is held in memory only."
+            ),
             title="Audit not persisted",
         )
-        if st.button("Run data audit now", type="primary", key="val_run_audit"):
-            with st.spinner("Running the data-quality audit ..."):
+        if st.button(t("Run data audit now"), type="primary", key="val_run_audit"):
+            with st.spinner(t("Running the data-quality audit ...")):
                 state = run_audit_now()
             st.session_state["val_audit_override"] = state
             st.rerun()
@@ -251,10 +405,10 @@ def _audit_tab(audit_state) -> None:
             ),
         ]
     )
-    st.markdown("**Checks**")
+    st.markdown(t("**Checks**"))
     st.dataframe(audit.checks_frame(), width="stretch", hide_index=True, height=360)
     if audit.session_validity is not None and not audit.session_validity.empty:
-        st.markdown("**Session validity per container**")
+        st.markdown(t("**Session validity per container**"))
         st.dataframe(audit.session_validity, width="stretch", hide_index=True)
 
 
@@ -266,39 +420,52 @@ def render() -> None:
     results_state = get_results_state()
     status_frame, index_generated, index_error = _status_table()
 
-    completed = int((status_frame["Status"] == "completed").sum())
-    failed = int((status_frame["Status"] == "failed").sum())
-    not_run = int((status_frame["Status"] == "not run").sum())
+    completed = int((status_frame[t("Status")] == "completed").sum())
+    failed = int((status_frame[t("Status")] == "failed").sum())
+    not_run = int((status_frame[t("Status")] == "not run").sum())
     audit = audit_state.audit
-    audit_label = f"{len(audit.findings)} checks" if audit is not None else "not persisted"
+    audit_label = (
+        t("{count} checks", count=len(audit.findings)) if audit is not None else t("not persisted")
+    )
+    matlab_overview = _matlab_overview(results_state)
     theme.metric_cards(
         [
-            ("Experiments completed", str(completed), "Across all discovered result artefacts."),
+            (
+                "Experiments completed",
+                str(completed),
+                "Across all discovered result artefacts.",
+            ),
             ("Failed experiments", str(failed), "Failures are reported, never hidden."),
             ("Not run", str(not_run), "No result artefact found yet."),
             ("Data audit", audit_label, "Persisted at results/audit/data_audit.json."),
-            ("MATLAB", "unavailable", "Cross-language agreement cannot be verified here."),
+            ("MATLAB", matlab_overview["value"], matlab_overview["help"]),
         ]
     )
 
     if index_error:
         theme.warning_panel(
-            f"The experiment index could not be read: {index_error}. The status table below was "
-            "reconstructed from the result directories instead.",
+            t(
+                "The experiment index could not be read: {error}. The status table below was "
+                "reconstructed from the result directories instead.",
+                error=index_error,
+            ),
             title="Index unavailable",
         )
     if index_generated:
         theme.footnote(
-            f"Experiment index generated at {index_generated}. "
-            "The table merges the persisted index with the result directories that exist now."
+            t(
+                "Experiment index generated at {generated}. The table merges the persisted index "
+                "with the result directories that exist now.",
+                generated=index_generated,
+            )
         )
 
     tabs = st.tabs(
         [
-            "Synthetic benchmark (E09\u2013E12)",
-            "MATLAB agreement (E15)",
-            "Data audit checks",
-            "Experiment status index",
+            t("Synthetic benchmark (E09\u2013E12)"),
+            t("MATLAB agreement (E15)"),
+            t("Data audit checks"),
+            t("Experiment status index"),
         ]
     )
     with tabs[0]:
@@ -314,9 +481,36 @@ def render() -> None:
             "been run in this checkout; it is never reported as passed or failed.",
         )
         st.dataframe(status_frame, width="stretch", hide_index=True, height=560)
-        ui.download_frame(status_frame, "experiment_status.csv", "Download status table (CSV)")
-        st.caption(
-            f"Synthetic suite configuration: {config.synthetic.n_cases} cases, seed "
-            f"{config.synthetic.seed}, fs {config.synthetic.fs_hz} Hz, duration "
-            f"{config.synthetic.duration_s:g} s."
+        ui.download_frame(
+            status_frame, "experiment_status.csv", "Download status table (CSV)"
         )
+        st.caption(
+            t(
+                "Synthetic suite configuration: {cases} cases, seed {seed}, fs {fs} Hz, duration "
+                "{duration:g} s.",
+                cases=config.synthetic.n_cases,
+                seed=config.synthetic.seed,
+                fs=config.synthetic.fs_hz,
+                duration=config.synthetic.duration_s,
+            )
+        )
+
+    from app.components import ai_analysis as ai
+
+    ai.render_ai_analysis(
+        "validation",
+        context={
+            "synthetic_targets": dict(config.synthetic.targets or {}),
+            "cross_language": {
+                "matlab_available": bool(matlab_overview["metrics"].get("matlab_available")),
+                "matlab_status": matlab_overview["metrics"].get("matlab_status") or "not_run",
+                "matlab_agreement_passed": matlab_overview["agreement_passed"],
+                "matched_rows": matlab_overview["matched"],
+                "expected_rows": matlab_overview["expected"],
+                "e15_persisted": results_state.by_code.get("E15") is not None,
+                "tolerances": config.get("experiments.params.E15.tolerances", {}) or {},
+            },
+            "experiments": status_frame,
+        },
+        title=TITLE,
+    )

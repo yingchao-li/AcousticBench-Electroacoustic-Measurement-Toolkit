@@ -4,8 +4,9 @@ validation workflow (:mod:`acousticbench.validation`).
 The numerical port is compared with the production DSP/measurement
 implementations on small deterministic signals and on the synthetic dataset.
 The E15 workflow is exercised end-to-end on the real dataset (marked
-``requires_data`` / ``slow``); MATLAB itself is not available in this
-environment, so the report must honestly record ``matlab_status="not_run"``.
+``requires_data`` / ``slow``).  Its assertions are environment-aware: a real
+MATLAB installation must execute, while an environment without MATLAB must
+honestly record ``matlab_status="not_run"``.
 """
 
 from __future__ import annotations
@@ -201,13 +202,15 @@ def test_ptpe_hha_band_levels_port(small_dataset, bands):
 # ---------------------------------------------------------------------------
 # MATLAB availability / export contract
 # ---------------------------------------------------------------------------
-def test_matlab_executable_absent_in_this_environment():
-    if shutil.which("matlab") or shutil.which("MATLAB"):
-        pytest.skip("MATLAB is installed in this environment")
-    assert matlab_executable() is None
-    csv_path, error = run_matlab_export(Path(__file__).resolve().parents[2])
-    assert csv_path is None
-    assert error is not None and "MATLAB executable not found" in error
+def test_matlab_executable_discovery():
+    executable = matlab_executable()
+    if executable is not None:
+        assert Path(executable).is_file()
+        assert Path(executable).name == "matlab"
+    else:
+        csv_path, error = run_matlab_export(Path(__file__).resolve().parents[2])
+        assert csv_path is None
+        assert error is not None and "MATLAB executable not found" in error
 
 
 def test_export_matlab_inputs(config, small_dataset, tmp_path):
@@ -392,23 +395,31 @@ def test_agreement_comparison_and_report_dict():
 @pytest.mark.slow
 @pytest.mark.requires_data
 def test_run_cross_language_validation_real_data(config, dataset, tmp_path):
-    if shutil.which("matlab") or shutil.which("MATLAB"):
-        pytest.skip("MATLAB is installed; the not-run assertion would not hold")
     report = run_cross_language_validation(dataset, config, tmp_path)
-    assert report.matlab_available is False
-    assert report.matlab_executable is None
-    assert report.matlab_status == "not_run"
-    assert report.matlab_error and "MATLAB is not installed" in report.matlab_error
     assert len(report.port_comparisons) >= 5
     assert all(comparison.passed for comparison in report.port_comparisons)
     assert report.port_agreement_passed is True
-    assert report.matlab_agreement_passed is None
     assert report.expected_test_ids > 0
-    assert report.matched_matlab_test_ids == 0
     assert report.inputs_mat and Path(report.inputs_mat).is_file()
     assert (tmp_path / "cross_language_report.json").is_file()
     payload = json.loads((tmp_path / "cross_language_report.json").read_text(encoding="utf-8"))
-    assert payload["matlab_status"] == "not_run"
+    if matlab_executable() is None:
+        assert report.matlab_available is False
+        assert report.matlab_executable is None
+        assert report.matlab_status == "not_run"
+        assert report.matlab_error and "MATLAB is not installed" in report.matlab_error
+        assert report.matlab_agreement_passed is None
+        assert report.matched_matlab_test_ids == 0
+    else:
+        assert report.matlab_available is True
+        assert report.matlab_status == "executed"
+        assert report.matlab_error is None
+        assert report.matlab_agreement_passed is True
+        assert report.matched_matlab_test_ids > 0
+        assert report.matlab_comparison_csv
+        assert Path(report.matlab_comparison_csv).is_file()
+        assert report.matlab_log and Path(report.matlab_log).is_file()
+    assert payload["matlab_status"] == report.matlab_status
     assert len(payload["port_comparisons"]) == len(report.port_comparisons)
     names = {comparison.name for comparison in report.port_comparisons}
     assert "hha_band_db (port vs production)" in names
@@ -425,7 +436,7 @@ def test_run_cross_language_validation_with_simulated_matlab_csv(
 ):
     """Exercise the MATLAB-comparison branch with a *simulated* MATLAB CSV.
 
-    MATLAB is not installed here.  This test feeds a synthetic reference CSV
+    This test feeds a synthetic reference CSV
     (constructed from the Python expected values) into the comparison plumbing
     to verify parsing, matching and tolerance handling.  It is a unit test of
     the branch only and does **not** claim that MATLAB was executed; the
@@ -437,7 +448,7 @@ def test_run_cross_language_validation_with_simulated_matlab_csv(
         cross_language, "matlab_executable", lambda: "/usr/bin/fake-matlab"
     )
 
-    def fake_export(repo_root_arg, *, timeout_s=600.0):
+    def fake_export(repo_root_arg, **kwargs):
         csv_path = tmp_path / "fake_matlab_reference.csv"
         frame = expected.copy()
         frame["value"] = frame["expected_python"]
@@ -454,7 +465,7 @@ def test_run_cross_language_validation_with_simulated_matlab_csv(
     assert report.matched_matlab_test_ids == len(expected)
     assert report.matlab_agreement_passed is True
 
-    def fake_export_missing_columns(repo_root_arg, *, timeout_s=600.0):
+    def fake_export_missing_columns(repo_root_arg, **kwargs):
         csv_path = tmp_path / "bad_matlab_reference.csv"
         pd.DataFrame({"test_id": ["x"], "quantity": ["gain_db"], "value": [1.0]}).to_csv(
             csv_path, index=False
