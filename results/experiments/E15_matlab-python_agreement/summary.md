@@ -18,10 +18,10 @@
 | `matlab_n_comparisons` | 7 |
 | `matlab_matched_test_ids` | 163 |
 | `expected_test_ids` | 167 |
-| `matlab_inputs_mat` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_inputs.mat |
-| `matlab_reference_csv` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_reference.csv |
-| `matlab_comparison_csv` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_comparison_details.csv |
-| `matlab_log` | /Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_execution.log |
+| `matlab_inputs_mat` | results/validation/matlab_inputs.mat |
+| `matlab_reference_csv` | results/validation/matlab_reference.csv |
+| `matlab_comparison_csv` | results/validation/matlab_comparison_details.csv |
+| `matlab_log` | results/validation/matlab_execution.log |
 | `verification_statement` | Real MATLAB execution completed and MATLAB-vs-Python agreement passed. |
 
 ## Summary

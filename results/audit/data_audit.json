@@ -2,7 +2,7 @@
   "generated_at": "2026-11-16T16:12:02+00:00",
   "dataset": {
     "file": {
-      "path": "/Users/ingchaolee/PycharmProjects/AcousticBench/Data.mat",
+      "path": "Data.mat",
       "size_bytes": 90283290,
       "size_mb": 86.1,
       "sha256": "45cf5eeb83c659489a6dc981a59ae4fe045f2df2bbe6ebb084139dc3d5333e48",

@@ -2,7 +2,7 @@
   "matlab_available": true,
   "matlab_executable": "/Applications/MATLAB_R2026b.app/bin/matlab",
   "matlab_status": "executed",
-  "matlab_reference_csv": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_reference.csv",
+  "matlab_reference_csv": "results/validation/matlab_reference.csv",
   "matlab_error": null,
   "matlab_comparisons": [
     {
@@ -151,11 +151,11 @@
       "median_rel_diff": 2.097262420483479e-14
     }
   ],
-  "inputs_mat": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_inputs.mat",
+  "inputs_mat": "results/validation/matlab_inputs.mat",
   "expected_test_ids": 167,
   "matched_matlab_test_ids": 163,
-  "matlab_comparison_csv": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_comparison_details.csv",
-  "matlab_log": "/Users/ingchaolee/PycharmProjects/wsa-interview/AcousticBench/results/validation/matlab_execution.log",
+  "matlab_comparison_csv": "results/validation/matlab_comparison_details.csv",
+  "matlab_log": "results/validation/matlab_execution.log",
   "port_agreement_passed": true,
   "matlab_agreement_passed": true,
   "notes": [
